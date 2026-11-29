@@ -95,7 +95,8 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 1. **More students means better learning.** A neural network has many weights to learn, so it needs as much data as possible. Portuguese has 64% more students.
 2. **A bigger, fairer test.** With 130 test students, one mistake changes accuracy by 0.8%. With 79 it would change it by 1.3%.
 3. **Cleaner data.** In Maths, 38 students suddenly got a final grade of 0 (most likely they dropped out). No input can predict that, so it confuses the model. Portuguese has only 15.
-4. **Why not combine both?** 382 students are in both files, and there is no student ID. The same person could end up in both training and test, which would be cheating.
+4. **Tested with the model.** I trained the same network on the Maths file. There, the one-line rule "G2 below 10" beats it (cross-validation accuracy 0.924 vs about 0.90). On Portuguese the network beats that rule (about 0.92 vs 0.90). See `WHY_PORTUGUESE.md`.
+5. **Why not combine both?** 382 students are in both files, and there is no student ID. The same person could end up in both training and test, which would be cheating.
 
 ### What we found when we looked at the data (EDA)
 

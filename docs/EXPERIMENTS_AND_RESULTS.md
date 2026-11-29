@@ -264,7 +264,28 @@ No added input improves the model.
 
 ---
 
-## 9. The local (93.1%) vs Kaggle (92.3%) difference
+## 9. NEW: the same model on the Maths file (why Portuguese)
+
+Same code and settings, each file with its own 80/20 split and 5-fold CV (`python -m src.experiments subjects` → `results/subject_comparison.json`).
+
+| | Portuguese | Maths |
+|---|---|---|
+| DNN CV accuracy (seeds 42 / 0 / 1) | **0.925 / 0.915 / 0.923** | 0.902 / 0.889 / 0.896 |
+| Rule "G2 < 10", CV accuracy | 0.896 | **0.924** |
+| Logistic regression, CV accuracy | 0.929 | 0.908 |
+| DNN CV F1 (seeds 42 / 0 / 1) | 0.767 / 0.718 / 0.731 | 0.859 / 0.839 / 0.834 |
+| Rule, CV F1 | 0.730 | **0.892** |
+| Test accuracy: DNN / rule / logistic regression | **0.931** / 0.900 / 0.923 | 0.899 / 0.899 / 0.911 |
+| Inputs selected | school, higher, failures, G1, G2 | age, failures, absences, G1, G2 |
+
+**What it shows:**
+- **On Maths, a one-line rule beats every model we tried.** In cross-validation the rule beats both the network and logistic regression.
+- **On Portuguese, the network is more accurate than the rule** (and ties on F1).
+- **F1 can't be compared across the files,** because 33% fail in Maths vs 15% in Portuguese.
+
+Full reasoning: `WHY_PORTUGUESE.md`.
+
+## 10. The local (93.1%) vs Kaggle (92.3%) difference
 
 See section 12 of the notebook and `results/reproducibility_predictions_local.csv`.
 

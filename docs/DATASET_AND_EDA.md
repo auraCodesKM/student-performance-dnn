@@ -79,6 +79,12 @@ All numbers were recalculated from the CSV files with `python -m src.eda`, which
 3. **Fewer unexplained zeros** (15 vs 38). A grade of 0 together with 0 absences suggests the student dropped out or missed the exam, which no input can predict.
 4. **More MS students** (226 vs 46), so the school effect can actually be learned.
 
+5. **Tested with the model** (`python -m src.experiments subjects`, saved in `results/subject_comparison.json`). With the same code and settings on each file:
+   - **On Maths** the one-line rule "AT RISK if G2 < 10" beats the network in cross-validation: accuracy 0.924 vs 0.889–0.902, F1 0.892 vs 0.834–0.859.
+   - **On Portuguese** the network beats the rule on accuracy: 0.915–0.925 vs 0.896.
+   - The reason: in Maths, 93.8% of the failing students already had G2 < 10 (89.0% in Portuguese), so there is little left for a model to learn.
+   - Full reasoning: `WHY_PORTUGUESE.md`.
+
 **Why we did not combine the files:**
 1. **Different targets.** Passing Maths and passing Portuguese are different questions; 104 of the shared students fail one subject but pass the other.
 2. **Leakage risk.** With no student ID, the same person could appear in training (as a Maths row) and in the test set (as a Portuguese row).

@@ -89,11 +89,17 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 - **Don't claim:** that they are different students. Many appear in both.
 
 **B3. Why the Portuguese dataset?**
-- **Say:** "More students, 649 against 395. That gives the network more to learn from and a bigger test set, 130 against 79. It also has fewer unexplained zero grades, 15 against 38."
-- **Deeper:** With 130 test students, one student is 0.8% of accuracy; with 79 it would be 1.3%. The zero grades with zero absences look like dropouts, which no input can predict.
-- **Evidence:** `results/eda_summary.json` → subjects.
-- **Follow-up:** "But Maths has more failing students. Isn't that better for learning the minority class?" → Yes: 130 vs 100. That is a genuine trade-off. Larger total size, a cleaner target and a bigger test set outweighed it.
-- **Don't claim:** that Maths is "bad data".
+- **Say:** "More students, 649 against 395, so the network has more to learn from and the test set is bigger, 130 against 79. Far fewer unexplained zero grades, 15 against 38. And I tested the same model on Maths: there the simple rule 'G2 below 10' beats the network, while on Portuguese the network is more accurate than that rule."
+- **Deeper:**
+  - With 130 test students one student is 0.8% of accuracy; with 79 it would be 1.3%.
+  - The zero grades with zero absences look like dropouts, which no input can predict.
+  - In Maths, 93.8% of failing students already had G2 below 10, so little is left for a model to learn. In Portuguese it's 89.0%.
+- **Evidence:**
+  - Data facts: `results/eda_summary.json` → subjects.
+  - Model test: `results/subject_comparison.json`. CV accuracy on Maths: rule 0.924 vs DNN 0.889–0.902. On Portuguese: DNN 0.915–0.925 vs rule 0.896.
+  - Full reasoning: `WHY_PORTUGUESE.md`.
+- **Follow-up:** "But Maths has more failing students. Isn't that better for learning?" → Yes, 130 vs 100; that is the one genuine advantage. But 29% of the Maths fails are unpredictable zeros, and the model test shows the network adds nothing there.
+- **Don't claim:** that the Maths model is "worse" (its F1 is higher only because a third of Maths students fail), or that you tested Maths before choosing (the model test confirmed the choice afterwards).
 
 **B4. How many students overlap, and how do you know?**
 - **Say:** "382. I matched students on the 13 personal columns that the dataset authors' own R script uses, such as school, sex, age and address."

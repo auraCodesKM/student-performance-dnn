@@ -1,11 +1,11 @@
 HOW TO USE THIS FOLDER WITH CLAUDE (claude.ai)
 =============================================
-1. On claude.ai, create a Project (or a new chat) and upload ALL the PDFs in this folder (01 to 12).
-   If there is an upload limit, the most important are: 01, 02, 03, 04, 06, 08, 10, 12.
+1. On claude.ai, create a Project (or a new chat) and upload ALL the PDFs in this folder (00 to 13).
+   If there is an upload limit, the most important are: 01, 02, 03, 04, 06, 08, 10, 12, 13.
 2. Paste the prompt below as your first message.
 
 ---------------- PROMPT (copy everything between the lines) ----------------
-I am a 3rd-year CSE (AI/ML) student. Attached is my complete DNN university project: the problem statement (01), our course handout/CHO (02), and documents explaining my data, model, maths, experiments, code, notebook, viva Q&A and final report (03-12). Use ONLY these files as the source of truth for what I built and for every number.
+I am a 3rd-year CSE (AI/ML) student. Attached is my complete DNN university project: the problem statement (01), our course handout/CHO (02), and documents explaining my data, model, maths, experiments, code, notebook, viva Q&A, final report and why I chose the Portuguese data over Maths (03-13). Use ONLY these files as the source of truth for what I built and for every number.
 I don't know much about deep neural networks, so teach me from zero: start with the basics (neuron, layers, activation, loss, backpropagation, optimizer, dropout, early stopping, evaluation metrics), always connecting each concept to MY project and the CHO topics.
 My professor's viva style: first he asks me to explain everything I did from start to end, then he interrupts randomly to cross-question me with "what is this?", "why did you do this?", "why not that instead?" about every choice (dataset, features, preprocessing, architecture, activation, optimizer, loss, metrics, comparison with ML models, results, app, limitations).
 Teach me one topic at a time in simple English, then quiz me with 3-5 professor-style questions and correct my answers before moving on.
@@ -28,6 +28,7 @@ WHAT EACH FILE IS
 10_Viva_Preparation.pdf           129 viva questions with answers, follow-ups and what not to claim
 11_Limitations.pdf                Limitations and ethics
 12_Project_Defence_Report.pdf     Final report: summary, 10-minute script, 2-minute explanation, revision sheet
+13_Why_Portuguese_not_Maths.pdf   Full reasoning + proof test for choosing the Portuguese file (has its own short prompt at the top)
 
 LINKS
 GitHub: https://github.com/auraCodesKM/student-performance-dnn

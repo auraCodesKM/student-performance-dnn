@@ -38,7 +38,7 @@ Confusion matrix of the neural network: 106 passes correct, 15 of 20 failing stu
 
 **Honest comparison:** no model is significantly better than another (McNemar p ≥ 0.34 on test; cross-validation F1 0.75–0.77 for all trained models). Retraining the DNN with 10 random seeds gives 90.0–93.8% (average 92.3%). Without G1 and G2 no model beats always saying "pass".
 
-**The app's model scores 93.1% on any computer.** On Kaggle (Keras 3.13, torch 2.11) a model *retrained* inside the notebook gets 92.3%. It differs from the laptop model on 7 borderline students, with the same test students (see `EXPERIMENTS_AND_RESULTS.md` section 9).
+**The app's model scores 93.1% on any computer.** On Kaggle (Keras 3.13, torch 2.11) a model *retrained* inside the notebook gets 92.3%. It differs from the laptop model on 7 borderline students, with the same test students (see `docs/EXPERIMENTS_AND_RESULTS.md` section 10).
 
 ## Run it
 

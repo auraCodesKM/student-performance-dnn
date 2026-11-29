@@ -1,6 +1,7 @@
 """NEW experiments (added after the simplified version) that check whether each design decision is justified.
 
-Run:  python -m src.experiments        (about 10 minutes on a laptop)
+Run:  python -m src.experiments            (about 10 minutes on a laptop)
+      python -m src.experiments subjects   (Portuguese vs Maths with the same pipeline, about 3 minutes)
 Writes results/experiments_extra.json and results/figures/extra_*.png.
 
 Protocol (identical to src/train.py): the same 519 training students and the same 5 stratified folds (FOLDS, seed 42)
@@ -256,6 +257,36 @@ def combine_subjects(train, test, final):
     return result
 
 
+def compare_subjects_models():
+    """Same pipeline and settings on each subject file: does the DNN beat the one-line rule 'G2 < 10'?
+    Each file gets its own stratified 80/20 split and 5-fold CV on its own training students."""
+    final = {"hidden": (16, 8), "dropout": 0.4, "learning_rate": 0.01, "activation": "relu", "optimizer": "adam"}
+    out = {}
+    for name, path in [("Portuguese", "data/student-por.csv"), ("Maths", "data/student-mat.csv")]:
+        df = load_data(path)
+        train, test = split(df)
+        y = test.at_risk.to_numpy()
+        r = {"students": len(df), "train": len(train), "test": len(test), "test_at_risk": int(y.sum()),
+             "at_risk_share": float(df.at_risk.mean()), "always_pass_test_accuracy": float((y == 0).mean())}
+        r["dnn_cv_by_seed"] = {str(s): cv_dnn(train, final | {"seed": s})["mean"] for s in [42, 0, 1]}
+        r["rule_cv"] = summarise([all_scores(train.at_risk.iloc[c], rule_score(train.G2.iloc[c]))
+                                  for _, c in FOLDS.split(train, train.at_risk)])["mean"]
+        lr = GridSearchCV(Pipeline([("prep", make_preprocessor(5)), ("model", LogisticRegression(max_iter=2000))]),
+                          {"model__C": [0.01, 0.1, 1, 10]}, cv=FOLDS, scoring=SCORING, refit="f1").fit(train, train.at_risk)
+        r["logistic_regression_cv"] = search_cv(lr)["mean"]
+        prep = make_preprocessor(5).fit(train, train.at_risk)
+        net = build_model(5, **final)
+        train_model(net, prep.transform(train), train.at_risk.to_numpy())
+        r["inputs_kept"] = list(prep.named_steps["select"].get_feature_names_out())
+        r["test"] = {"DNN": all_scores(y, predict_at_risk(net, prep.transform(test))),
+                     "Rule: G2 < 10": all_scores(y, rule_score(test.G2)),
+                     "Logistic regression": all_scores(y, lr.predict_proba(test)[:, 1])}
+        out[name] = r
+    with open("results/subject_comparison.json", "w") as f:
+        json.dump(out, f, indent=2, default=float)
+    return out
+
+
 def draw(out):
     # Panels of cross-validation F1 (mean ± std over folds) for each experiment; green = the app's choice
     panels = [("dropout", "Dropout rate", "0.4"), ("hidden", "Hidden layers", "16-8"), ("optimizer", "Optimizer", "adam"),
@@ -285,4 +316,8 @@ def draw(out):
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if sys.argv[1:] == ["subjects"]:  # python -m src.experiments subjects   (about 3 minutes)
+        compare_subjects_models()
+    else:
+        main()

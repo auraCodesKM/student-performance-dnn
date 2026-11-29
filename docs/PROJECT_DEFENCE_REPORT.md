@@ -55,7 +55,11 @@ The full pipeline diagram is in `MODEL_ARCHITECTURE.md` section 1.
 
 - **Overlap (verified):** 382 students appear in both files, matched on 13 personal columns.
 - **Different targets:** their two final grades correlate only 0.48, and 104 fail Maths but pass Portuguese. So the files measure different things and can't be merged safely.
-- **Details:** `DATASET_AND_EDA.md`.
+- **Same model tested on both files (NEW):**
+  - **On Maths** the rule "G2 < 10" beats the network in cross-validation (accuracy 0.924 vs 0.889–0.902).
+  - **On Portuguese** the network beats the rule (0.915–0.925 vs 0.896).
+  - **Why:** in Maths, 93.8% of fails already had G2 < 10.
+- **Details:** `DATASET_AND_EDA.md`, `WHY_PORTUGUESE.md`.
 
 ## 4. EDA findings
 
@@ -199,7 +203,7 @@ Cross-validation F1; the app's choice is in bold.
 - **Acceptable:** the difference is inside the 10-seed range of 90.0–93.8%.
 - **Extra finding:** Keras 3.13 cannot open a `.keras` file saved by Keras 3.15, so a weights-only copy (`dnn_weights.npz`) is provided and tested.
 
-Details: `EXPERIMENTS_AND_RESULTS.md` section 9, and the files `results/reproducibility_*.csv`.
+Details: `EXPERIMENTS_AND_RESULTS.md` section 10, and the files `results/reproducibility_*.csv`.
 
 ## 13. Streamlit application workflow
 
@@ -269,6 +273,7 @@ See the decision table in `MODEL_ARCHITECTURE.md` section 3. Each row gives: wha
 | Topic | Key facts |
 |---|---|
 | Data | UCI, Portuguese, 649 × 33; 100 fail (15.4%); 15 with G3 = 0; Maths 395 (130 fail, 38 zeros); overlap 382; same student's two grades correlate 0.48 |
+| Why Portuguese | 649 vs 395 students; test 130 vs 79; zero grades 15 vs 38; MS students 226 vs 46; same model on Maths loses to the rule 'G2 < 10' (CV accuracy 0.924 vs about 0.90), while on Portuguese it beats it (about 0.92 vs 0.90) |
 | Target | at_risk = 1 if G3 < 10, else 0 |
 | Split | 519 train (80 at risk) / 130 test (20); stratified; seed 42; fingerprint 49d3d9447142 |
 | Preprocessing | One-hot 17 + standardise 15 → 45 columns → top 5 by mutual information (school_MS, higher_yes, failures, G1, G2); fitted on training rows only |
