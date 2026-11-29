@@ -7,18 +7,17 @@ import keras
 from keras import layers
 
 
-def build_model(n_inputs, hidden=(16, 8), dropout=0.3, learning_rate=0.001, activation="relu", optimizer="adam"):
+def build_model(n_inputs, hidden=(16, 8), dropout=0.3, learning_rate=0.001, activation="relu", optimizer="adam", seed=42):
     """inputs -> hidden layers (each: Dense + Dropout) -> 1 output with sigmoid = probability of being at risk."""
-    keras.utils.set_random_seed(42)  # same starting weights every time, so results are repeatable
+    keras.utils.set_random_seed(seed)  # same starting weights every time, so results are repeatable
     model = keras.Sequential([keras.Input(shape=(n_inputs,))])
     for units in hidden:
         model.add(layers.Dense(units, activation=activation, kernel_initializer="he_normal"))
         model.add(layers.Dropout(dropout))  # randomly switches off neurons while training, to avoid overfitting
     model.add(layers.Dense(1, activation="sigmoid"))  # output between 0 and 1
-    if optimizer == "adam":
-        opt = keras.optimizers.Adam(learning_rate=learning_rate)
-    else:
-        opt = keras.optimizers.SGD(learning_rate=learning_rate)
+    opt = {"adam": keras.optimizers.Adam, "sgd": keras.optimizers.SGD, "rmsprop": keras.optimizers.RMSprop,
+           "sgd_momentum": lambda learning_rate: keras.optimizers.SGD(learning_rate=learning_rate, momentum=0.9),
+           }[optimizer](learning_rate=learning_rate)
     model.compile(optimizer=opt, loss="binary_crossentropy", metrics=["accuracy"])
     return model
 

@@ -62,14 +62,15 @@ def information_score(X, y):
         return mutual_info_classif(X, y, discrete_features=True)  # all our columns are whole numbers or categories
 
 
-def make_preprocessor(k=10):
+def make_preprocessor(k=10, numeric=NUMERIC, categorical=CATEGORICAL):
     """Turns the raw student table into the numbers the models use. Fitted on training students only.
 
     1. One-hot encode the text columns and standardise the number columns  -> 45 columns
     2. Keep the k columns with the highest information score                 -> k columns
+    `numeric` / `categorical` can be narrowed for experiments (e.g. leaving out G1 and G2); the app uses the defaults.
     """
     encode = ColumnTransformer([
-        ("text", OneHotEncoder(drop="if_binary", handle_unknown="ignore", sparse_output=False), CATEGORICAL),
-        ("numbers", StandardScaler(), NUMERIC),
+        ("text", OneHotEncoder(drop="if_binary", handle_unknown="ignore", sparse_output=False), categorical),
+        ("numbers", StandardScaler(), numeric),
     ], verbose_feature_names_out=False).set_output(transform="pandas")
     return Pipeline([("encode", encode), ("select", SelectKBest(information_score, k=k))])
