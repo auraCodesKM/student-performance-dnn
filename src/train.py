@@ -107,6 +107,9 @@ def main():
     os.makedirs("models", exist_ok=True)
     joblib.dump(prep, "models/preprocessor.joblib")
     dnn.save("models/dnn.keras")
+    # The same weights as plain NumPy arrays: any Keras version can rebuild the network with build_model() and load them
+    # (a .keras file saved by Keras 3.15 cannot be opened by older Keras versions, e.g. 3.13 on Kaggle).
+    np.savez("models/dnn_weights.npz", **{f"w{i}": w for i, w in enumerate(dnn.get_weights())})
     kept = list(prep.named_steps["select"].get_feature_names_out())
     info = dict(zip(prep.named_steps["select"].feature_names_in_, prep.named_steps["select"].scores_))
     report = {"k": k, "settings": settings, "kept_columns": kept, "info_scores": info,

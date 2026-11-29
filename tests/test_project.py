@@ -54,4 +54,12 @@ check("prediction does not depend on input column order (app reorders to FEATURE
 one = test.iloc[[0]][FEATURES]
 check("a single student can be predicted on its own (as in the app)",
       np.isclose(predict_at_risk(net, prep.transform(one))[0], p[0], atol=1e-6))
+from src.data import make_preprocessor
+from src.model import build_model
+weights = np.load("models/dnn_weights.npz")
+rebuilt = build_model(5, hidden=(16, 8), dropout=0.4, learning_rate=0.01)
+rebuilt.set_weights([weights[f"w{i}"] for i in range(len(weights.files))])
+refit = make_preprocessor(5).fit(train, train.at_risk)
+check("portable copy (refitted preprocessor + dnn_weights.npz) gives identical predictions",
+      np.allclose(predict_at_risk(rebuilt, refit.transform(test[FEATURES])), p, atol=1e-6))
 print("all checks passed")
