@@ -55,11 +55,14 @@ def load_models():
 def load_reference():
     train, _ = split(load_data())  # the same 519 training students the model learned from
     with open("results/results.json") as f:
-        return train, json.load(f)
+        report = json.load(f)
+    with open("results/experiments_extra.json") as f:  # NEW checks from `python -m src.experiments`
+        extra = json.load(f)
+    return train, report, extra
 
 
 prep, net = load_models()
-train, report = load_reference()
+train, report, extra = load_reference()
 kept = report["kept_columns"]
 # Which of the 32 inputs the model uses (a kept column like "school_MS" belongs to the input "school")
 used = [c for c in FEATURES if any(k == c or k.startswith(c + "_") for k in kept)]
@@ -132,17 +135,36 @@ with tab_predict:
             st.markdown("<span class='muted'>Each line sets one input back to a typical value and measures the change.</span>",
                         unsafe_allow_html=True)
         st.caption(f"The model uses {len(used)} of the 32 inputs: {', '.join(used)}.")
+        with st.expander("How is this prediction made?"):
+            st.markdown("""
+1. Your 32 answers go through **exactly the same preparation as in training**: text answers become 0/1 columns, numbers are
+   rescaled with the training students' averages, and the 5 chosen columns are kept.
+2. The 5 numbers go through the network: **5 → 16 neurons (ReLU) → 8 neurons (ReLU) → 1 neuron (sigmoid)**.
+   Each neuron computes a weighted sum of its inputs plus a bias, then its activation function.
+3. The sigmoid output is a number between 0 and 1: the model's **estimated chance of failing** (G3 below 10).
+   **50% or more → AT RISK**, otherwise PASS.
+
+**What the percentage means:** it is an estimate, not a guarantee. On the 130 test students the model was right 93% of the
+time, but it still missed 5 of 20 failing students and raised 4 false alarms. Use it to decide who to **talk to**, never to
+decide anything about a student.
+""")
 
 # ---------------------------------------------------------------- 2. Results & graphs
 with tab_results:
     dnn = report["models"]["DNN (neural network)"]["test"]
     (tn, fp), (fn, tp) = report["confusion_matrix"]
     st.markdown("**Final scores on the 130 test students** (kept aside; the model never saw them while learning or choosing settings)")
-    c = st.columns(4)
-    c[0].metric("Accuracy", f"{dnn['accuracy']:.1%}", help="Share of all students predicted correctly")
+    full = extra["final_test"]["DNN (saved app model)"]  # the same app model, with extra metrics
+    c = st.columns(5)
+    c[0].metric("Accuracy", f"{dnn['accuracy']:.1%}", help="Share of all students predicted correctly (121 of 130)")
     c[1].metric("Precision", f"{dnn['precision']:.1%}", help="Of the students we flagged AT RISK, how many really failed")
     c[2].metric("Recall", f"{dnn['recall']:.1%}", help="Of the students who really failed, how many we flagged")
     c[3].metric("F1 score", f"{dnn['f1']:.3f}", help="Balance of precision and recall")
+    c[4].metric("ROC-AUC", f"{full['roc_auc']:.3f}", help="How well the probabilities rank failing students above passing ones (1 = perfect, 0.5 = guessing)")
+    seeds = [r["accuracy"] for r in extra["final_seeds"]]
+    st.caption(f"These are the scores of the model this app uses. Retraining the same network with other random starting "
+               f"weights gives {min(seeds):.1%}–{max(seeds):.1%} (average {sum(seeds) / len(seeds):.1%}), which is why another "
+               "computer that retrains it (for example Kaggle) can show a slightly different number.")
     st.info("Only 15% of students fail, so a model that always says 'pass' already gets 84.6% accuracy. "
             "That is why we also look at recall and F1: they check that we actually find the failing students.")
 
@@ -160,6 +182,11 @@ with tab_results:
                    "Test accuracy": r["test"]["accuracy"], "Test precision": r["test"]["precision"],
                    "Test recall": r["test"]["recall"], "Test F1": r["test"]["f1"]} for name, r in report["models"].items()}
     st.dataframe(pd.DataFrame(rows).T.style.format("{:.3f}", na_rep="–"), width="stretch")
+    mc = {n: r["mcnemar_vs_dnn"]["p_value"] for n, r in extra["final_test"].items() if "mcnemar_vs_dnn" in r}
+    st.warning("**Honest reading:** no model is significantly better than another. On the test students, McNemar's test "
+               f"gives p ≥ {min(mc.values()):.2f} for every comparison with the DNN (p < 0.05 would mean a real difference), and in "
+               "cross-validation all trained models have F1 between 0.75 and 0.77. The DNN matches the traditional models; it is "
+               "used because the project is about deep neural networks, not because it wins.")
 
     st.markdown("**Why these choices** (each tested with 5-fold cross-validation on the training students; green = chosen)")
     st.image("results/figures/choices.png")
@@ -189,6 +216,16 @@ with tab_features:
     st.table(pd.DataFrame({k: {"CV accuracy": f"{v['accuracy']:.3f}", "CV F1": f"{v['f1']:.3f}"} for k, v in exp.items()}).T
              .rename_axis("Columns kept"))
     st.image("results/figures/feature_scores.png", width=560)
+    ng, add = extra["no_grades"], extra["add_one"]
+    st.markdown(f"""**Checks that the choice is right** (cross-validation F1 on the training students)
+- **Without G1 and G2** the network scores only {ng['DNN, top 5 non-grade inputs']['mean']['f1']:.2f} F1 and
+  {ng['DNN, top 5 non-grade inputs']['mean']['accuracy']:.1%} accuracy, about the same as always saying "pass" (84.6%).
+  The grades carry almost all the information.
+- **Adding one more input to the 5 never helped:** """ + ", ".join(f"{n} {r['mean']['f1']:.3f}" for n, r in add.items()) + f""".
+- **Address, tested formally:** a likelihood-ratio test finds no evidence that address improves a model that already knows
+  G2 (p = {extra['address_tests']['G2 alone + address']['p_value']:.2f}) or the 5 inputs
+  (p = {extra['address_tests']['the 5 inputs + address']['p_value']:.2f}).
+""")
 
     info = report["info_scores"]
     ranked = sorted(info, key=info.get, reverse=True)
@@ -229,8 +266,18 @@ B.E. CSE-AIML, Semester 5 · Kavin Thakur.
 top columns chosen by information score. A Keras neural network (Dense + Dropout layers, sigmoid output) chosen by
 grid search with 5-fold cross-validation, and compared with logistic regression, a decision tree and a random forest.
 
-**Use responsibly.** Trained on two schools in one year, and some inputs are sensitive (sex, family). Use it to start a
-conversation with a student, never to decide something about them.
+**Why the Portuguese data?** More students (649 vs 395 in Maths), a bigger test set (130 vs 79), and fewer unexplained
+zero grades (15 vs 38). The two files can't be safely combined: 382 students appear in both, without an ID.
+
+**How good is it?** The app's model is right for 93.1% of the 130 test students and catches 15 of 20 failing students.
+Logistic regression, a decision tree, random forest and an SVM do equally well (no significant difference).
+
+**Limitations.**
+- It relies almost entirely on the period grades G1 and G2, so it is a mid-year warning, not an admission-time one.
+- 649 students from two schools in one year.
+- "School" partly reflects background (rural, parents' education).
+
+**Use responsibly.** Use it to start a conversation with a student, never to decide something about them.
 
 Code: github.com/auraCodesKM/student-performance-dnn
 """)
