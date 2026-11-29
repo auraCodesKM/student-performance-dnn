@@ -178,7 +178,7 @@ with tab_results:
 
     st.markdown("**DNN vs traditional machine learning** (same students, same inputs, same 5-fold cross-validation)")
     st.image("results/figures/comparison.png")
-    rows = {name: {"CV accuracy": r["cv"]["accuracy"] if r["cv"] else None, "CV F1": r["cv"]["f1"] if r["cv"] else None,
+    rows = {name: {"CV accuracy": r["cv"]["accuracy"] if r["cv"] else float("nan"), "CV F1": r["cv"]["f1"] if r["cv"] else float("nan"),
                    "Test accuracy": r["test"]["accuracy"], "Test precision": r["test"]["precision"],
                    "Test recall": r["test"]["recall"], "Test F1": r["test"]["f1"]} for name, r in report["models"].items()}
     st.dataframe(pd.DataFrame(rows).T.style.format("{:.3f}", na_rep="–"), width="stretch")

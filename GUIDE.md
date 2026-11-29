@@ -13,7 +13,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 > - **Data and inputs.** I used a real dataset of 649 Portuguese students. Each student has 32 pieces of information: family, school, habits and their first two grades. I scored every input and kept the 5 most useful: the two period grades, past failures, the school, and whether the student wants higher education.
 > - **Model.** The model is a neural network built in Keras: 5 inputs, two hidden layers of 16 and 8 neurons with ReLU, and one output neuron with sigmoid that gives the chance of failing.
 > - **How I chose the settings.** I chose every setting by testing the options with 5-fold cross-validation.
-> - **Results.** On 130 students the model had never seen, it is **93.1% accurate** and catches 15 of the 20 failing students. I compared it with logistic regression, a decision tree and a random forest: all are close, and the neural network is the best at finding failing students in cross-validation.
+> - **Results.** On 130 students the model had never seen, it is **93.1% accurate** and catches 15 of the 20 failing students. I compared it with logistic regression, a decision tree, a random forest and an SVM: all perform about the same, with no statistically significant difference. Without the two period grades no model works, so this is a mid-year warning tool.
 > - **App.** A Streamlit app lets you enter a student and see the prediction with an explanation."
 
 ---
@@ -122,7 +122,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | Inputs | Top 5 by information score | Tested 5, 10, 20 and all 45 columns: 5 gave the best F1 | Using all inputs: worse (F1 0.643 vs 0.711) and harder to explain |
 | Model type | Neural network (multilayer perceptron) | Required by the brief; good for table data | CNN (for images) and RNN/LSTM (for sequences): our data is a simple table |
 | Hidden layers | 2 layers: 16 then 8 neurons | Best in the grid search; small enough for 519 students | Bigger layers (32-16): slightly worse |
-| Activation | ReLU in hidden layers | Best F1 in our test (0.767; tanh 0.684); simple and fast | Sigmoid in hidden layers was close (0.762) but slightly worse and learns slower in deep networks |
+| Activation | ReLU in hidden layers | Best F1 in our test (0.767; tanh 0.684); simple and fast | Sigmoid in hidden layers was about the same (0.762, within the ±0.02 seed noise); tanh was clearly worse. ReLU is the standard choice because it avoids shrinking gradients in deeper networks |
 | Output | 1 neuron with sigmoid | Gives a probability between 0 and 1; AT RISK if ≥ 0.5 | Softmax with 2 neurons: same thing for yes/no, more complicated |
 | Loss | Binary cross-entropy | The standard loss for yes/no problems | Mean squared error: meant for predicting numbers, not classes |
 | Optimizer | Adam | Best F1 in our test (0.767 vs SGD 0.679); adjusts its step size automatically | SGD: learned less well with the same settings |
@@ -224,15 +224,16 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | Logistic regression | Weighted sum + sigmoid (a network with no hidden layer) | 0.929 | 0.753 | 0.725 | 0.923 | 0.750 |
 | Decision tree | A series of yes/no questions | 0.937 | 0.755 | 0.662 | **0.938** | **0.778** |
 | Random forest | 300 trees that vote | 0.929 | 0.751 | 0.725 | 0.900 | 0.711 |
+| SVM (NEW check) | Finds a curved boundary with the widest margin | 0.931 | 0.766 | 0.750 | 0.915 | 0.744 |
 | Always say "pass" | No model | – | – | – | 0.846 | 0 |
 
 ![Comparison](results/figures/comparison.png)
 
 **How to explain this:**
 - **It was a fair test:** same students, same 5 inputs, same 5 folds. Each traditional model also got a small grid search of its main setting.
-- **In cross-validation,** the fairest comparison, the neural network has the **best F1 and the best recall**. It finds the most failing students (81% vs 66–73%).
-- **On the test set,** all models are within a few students of each other. The decision tree is 1 student better on accuracy; with 130 students that is not a real difference.
-- **Honest conclusion:** "The neural network is as good as the best traditional models and the best at catching at-risk students. With the grades known, this is a fairly easy problem, so simple models also do well."
+- **In cross-validation,** the network with the app's settings scored the highest F1 (0.767) and recall (0.81). But retraining it with 4 other random seeds gave 0.72–0.76 (average 0.74), while the other models score 0.75–0.77. **So it is a tie, not a win.**
+- **On the test set,** all models are within a few students of each other. McNemar's test (which checks whether two models' mistakes really differ) finds no significant difference (all p ≥ 0.34).
+- **Honest conclusion:** "The neural network performs as well as the traditional models, not better. With the grades known, this is a fairly easy problem, so simple models do just as well. I used a neural network because that is what the project is about."
 
 ---
 
@@ -330,7 +331,7 @@ Project, data source, method, and a responsible-use note.
 | 4:00–5:30 | **The neural network:** draw 5 → 16 → 8 → 1; ReLU, dropout, sigmoid, binary cross-entropy, Adam, early stopping (sections 4–5). |
 | 5:30–6:30 | **How settings were chosen:** grid search and the three tests (inputs, activation, optimizer) with cross-validation. Show the "why these choices" graph. |
 | 6:30–9:00 | **App demo:** Tab 1, then Tab 2, then Tab 3 (steps below). |
-| 9:00–10:00 | **Conclusion and limits:** 93.1% test accuracy, best at finding at-risk students in cross-validation, as good as traditional models; small data, misses 1 in 4 failing students. |
+| 9:00–10:00 | **Conclusion and limits:** 93.1% test accuracy; statistically tied with traditional models; relies on mid-year grades; small data; misses 1 in 4 failing students. |
 
 ### Demo steps (checked in the running app)
 
@@ -370,19 +371,32 @@ Project, data source, method, and a responsible-use note.
 | What is a grid search? | Trying every combination of a few settings (here 2 × 2 × 2 = 8) and keeping the best. |
 | How did you avoid data leakage? | The test set is split off first; scaling and feature scores are learned only from training students; settings are chosen only by cross-validation. |
 | How many parameters? | 241 (96 + 136 + 9). |
-| Is the network better than the traditional models? | As good, and the best at finding failing students in cross-validation (recall 0.81). On the test set the decision tree is 1 student better, which is not a real difference. |
+| Is the network better than the traditional models? | No, it's a tie. Cross-validation F1: DNN 0.767 (0.74 averaged over seeds), SVM 0.766, decision tree 0.755, logistic regression 0.753, random forest 0.751. On the test set McNemar finds no significant difference (p ≥ 0.34). |
 | Why is training loss above validation loss? | Dropout is on during training, which makes training harder; it is off when checking validation. |
 | What are the confusion-matrix numbers? | 106 passes correct, 15 failing students caught, 4 false alarms, 5 missed. |
 | Why does the model miss 5 failing students? | 4 of them were borderline: mid-year grades of 8–12 and a final grade of 8 or 9, just under the pass mark. 1 had grades of 10 and 10, then scored 1 in the final, most likely because they dropped out. No input shows that in advance. |
 | How does the app use the model? | It loads the saved preprocessor and network and applies exactly the training steps. It never retrains. |
-| Why does Kaggle show 92.3% instead of 93.1%? | Kaggle has different library versions, so the random starting weights come out slightly differently. Same inputs, same settings; one student's difference. The saved model used by the app is the 93.1% one. |
+| Why does Kaggle show 92.3% instead of 93.1%? | Kaggle **retrains** a new network, and its library versions (Keras 3.13, torch 2.11) give different random starting weights. I compared every student: the retrained models disagree on 7 borderline students (G1/G2 of 8–10, probabilities near 0.5), net one student. The app's saved model gives 93.1% on Kaggle too, with identical probabilities. Retraining with 10 seeds on my laptop gives 90–94%, average 92.3%. |
 | What would you improve? | More students and years, more inputs such as attendance over time, and a lower threshold if the school wants to catch more students. |
 
 ---
 
-## 12. Limitations (say these honestly)
+## 12. More detail
+
+| Document | What it covers |
+|---|---|
+| `DATASET_AND_EDA.md` | All 33 columns, Portuguese vs Maths, the 382 overlapping students, quality checks, correlations |
+| `MODEL_ARCHITECTURE.md` | The full pipeline and every component with its alternatives and evidence |
+| `MATHEMATICAL_EXPLANATION.md` | Neurons, matrices, a forward pass with the real weights, the loss, backpropagation, Adam |
+| `EXPERIMENTS_AND_RESULTS.md` | Every experiment (original and NEW), the model comparison, and the Kaggle vs local investigation |
+| `VIVA_PREPARATION.md` | 129 questions with answers, evidence, follow-ups and what not to claim |
+| `LIMITATIONS.md` | Limitations and ethics |
+| `PROJECT_DEFENCE_REPORT.md` | Summary report, 10-minute script, 2-minute explanation, one-page revision sheet |
+
+## 13. Limitations (say these honestly)
 
 - **Small data:** only 649 students from 2 schools in one year.
 - **Missed students:** it misses 1 in 4 failing students (recall 75%).
-- **Grades:** it relies mostly on the grades, so it works best after the 2nd grading period.
+- **Grades:** it relies almost entirely on G1 and G2. Without them, no model beats always saying "pass". It only works after the grading periods.
+- **Luck:** results depend on the random starting weights (retraining gives 90–94% test accuracy).
 - **Sensitive inputs:** the data includes sensitive inputs. The model should start a conversation with a student, never decide anything about them.

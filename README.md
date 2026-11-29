@@ -8,6 +8,9 @@ Course project for 24CAI0306 Deep Neural Networks (B.E. CSE-AIML, Semester 5).
 |---|---|
 | [`GUIDE.md`](GUIDE.md) | **Start here.** Everything in plain words: data, choices and why, results, app, how to present, questions and answers |
 | [`CODE_EXPLAINED.md`](CODE_EXPLAINED.md) | Every line of code with a simple explanation |
+| [`PROJECT_DEFENCE_REPORT.md`](PROJECT_DEFENCE_REPORT.md) | Final report: summary, decisions, evidence, 10-minute script, revision sheet |
+| [`VIVA_PREPARATION.md`](VIVA_PREPARATION.md) | 129 viva questions with answers |
+| [`DATASET_AND_EDA.md`](DATASET_AND_EDA.md), [`MODEL_ARCHITECTURE.md`](MODEL_ARCHITECTURE.md), [`MATHEMATICAL_EXPLANATION.md`](MATHEMATICAL_EXPLANATION.md), [`EXPERIMENTS_AND_RESULTS.md`](EXPERIMENTS_AND_RESULTS.md), [`LIMITATIONS.md`](LIMITATIONS.md) | Detail for each topic |
 | [`student_performance_dnn.ipynb`](student_performance_dnn.ipynb) | The notebook, step by step (also on [Kaggle](https://www.kaggle.com/code/kavinthakurkm/student-performance-dnn)) |
 
 ## In short
@@ -33,7 +36,9 @@ Course project for 24CAI0306 Deep Neural Networks (B.E. CSE-AIML, Semester 5).
 
 Confusion matrix of the neural network: 106 passes correct, 15 of 20 failing students caught, 4 false alarms, 5 missed.
 
-On Kaggle (different library versions, so slightly different random starting weights) the same notebook gets 92.3% test accuracy with recall 85%.
+**Honest comparison:** no model is significantly better than another (McNemar p ≥ 0.34 on test; cross-validation F1 0.75–0.77 for all trained models). Retraining the DNN with 10 random seeds gives 90.0–93.8% (average 92.3%). Without G1 and G2 no model beats always saying "pass".
+
+**The app's model scores 93.1% on any computer.** On Kaggle (Keras 3.13, torch 2.11) a model *retrained* inside the notebook gets 92.3%. It differs from the laptop model on 7 borderline students, with the same test students (see `EXPERIMENTS_AND_RESULTS.md` section 9).
 
 ## Run it
 
@@ -48,7 +53,9 @@ pip install -r requirements.txt
 streamlit run app.py                         # the app (uses the saved model)
 jupyter lab student_performance_dnn.ipynb    # the notebook (about 15 seconds)
 python -m src.train                          # redo all experiments and training (about 25 minutes)
-python -m src.eda                            # data checks and graphs
+python -m src.eda                            # data checks and graphs (+ results/eda_summary.json)
+python -m src.experiments                    # NEW checks of every decision (about 10 minutes)
+python tests/test_project.py                 # 15 checks that the project does what the docs say
 ```
 
 ## Files
@@ -60,7 +67,9 @@ src/model.py                the Keras neural network and its training
 src/train.py                experiments (cross-validation), final training, comparison, graphs
 src/eda.py                  data checks and graphs
 src/reasons.py              why each input is or isn't used (shown in the app)
-models/                     saved preprocessor and network used by the app
+src/experiments.py          NEW experiments that test each decision
+tests/test_project.py       automated checks (target, split, leakage, parameters, 93.1%)
+models/                     saved preprocessor and network used by the app (+ dnn_weights.npz, a version-proof copy)
 results/results.json        all scores and experiment results
 results/figures/            all graphs
 data/                       the UCI data files and codebook

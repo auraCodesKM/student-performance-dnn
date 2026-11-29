@@ -1,6 +1,6 @@
 """NEW experiments (added after the simplified version) that check whether each design decision is justified.
 
-Run:  python -m src.experiments        (about 35 minutes on a laptop)
+Run:  python -m src.experiments        (about 10 minutes on a laptop)
 Writes results/experiments_extra.json and results/figures/extra_*.png.
 
 Protocol (identical to src/train.py): the same 519 training students and the same 5 stratified folds (FOLDS, seed 42)
