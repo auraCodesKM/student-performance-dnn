@@ -6,11 +6,11 @@ Course project for 24CAI0306 Deep Neural Networks (B.E. CSE-AIML, Semester 5).
 
 | Read this | What it is |
 |---|---|
-| [`GUIDE.md`](GUIDE.md) | **Start here.** Everything in plain words: data, choices and why, results, app, how to present, questions and answers |
-| [`CODE_EXPLAINED.md`](CODE_EXPLAINED.md) | Every line of code with a simple explanation |
-| [`PROJECT_DEFENCE_REPORT.md`](PROJECT_DEFENCE_REPORT.md) | Final report: summary, decisions, evidence, 10-minute script, revision sheet |
-| [`VIVA_PREPARATION.md`](VIVA_PREPARATION.md) | 129 viva questions with answers |
-| [`DATASET_AND_EDA.md`](DATASET_AND_EDA.md), [`MODEL_ARCHITECTURE.md`](MODEL_ARCHITECTURE.md), [`MATHEMATICAL_EXPLANATION.md`](MATHEMATICAL_EXPLANATION.md), [`EXPERIMENTS_AND_RESULTS.md`](EXPERIMENTS_AND_RESULTS.md), [`LIMITATIONS.md`](LIMITATIONS.md) | Detail for each topic |
+| [`GUIDE.md`](docs/GUIDE.md) | **Start here.** Everything in plain words: data, choices and why, results, app, how to present, questions and answers |
+| [`CODE_EXPLAINED.md`](docs/CODE_EXPLAINED.md) | Every line of code with a simple explanation |
+| [`PROJECT_DEFENCE_REPORT.md`](docs/PROJECT_DEFENCE_REPORT.md) | Final report: summary, decisions, evidence, 10-minute script, revision sheet |
+| [`VIVA_PREPARATION.md`](docs/VIVA_PREPARATION.md) | 129 viva questions with answers |
+| [`DATASET_AND_EDA.md`](docs/DATASET_AND_EDA.md), [`MODEL_ARCHITECTURE.md`](docs/MODEL_ARCHITECTURE.md), [`MATHEMATICAL_EXPLANATION.md`](docs/MATHEMATICAL_EXPLANATION.md), [`EXPERIMENTS_AND_RESULTS.md`](docs/EXPERIMENTS_AND_RESULTS.md), [`LIMITATIONS.md`](docs/LIMITATIONS.md) | Detail for each topic |
 | [`student_performance_dnn.ipynb`](student_performance_dnn.ipynb) | The notebook, step by step (also on [Kaggle](https://www.kaggle.com/code/kavinthakurkm/student-performance-dnn)) |
 
 ## In short
@@ -61,18 +61,21 @@ python tests/test_project.py                 # 15 checks that the project does w
 ## Files
 
 ```
-app.py                      Streamlit app (tabs: Predict, Results & graphs, Feature choices, About)
-src/data.py                 load data, target, split, encoding + scaling + column selection
-src/model.py                the Keras neural network and its training
-src/train.py                experiments (cross-validation), final training, comparison, graphs
-src/eda.py                  data checks and graphs
-src/reasons.py              why each input is or isn't used (shown in the app)
-src/experiments.py          NEW experiments that test each decision
-tests/test_project.py       automated checks (target, split, leakage, parameters, 93.1%)
-models/                     saved preprocessor and network used by the app (+ dnn_weights.npz, a version-proof copy)
-results/results.json        all scores and experiment results
-results/figures/            all graphs
-data/                       the UCI data files and codebook
+app.py                         Streamlit app (tabs: Predict, Results & graphs, Feature choices, About)
+student_performance_dnn.ipynb  the notebook (same as on Kaggle)
+requirements.txt               library versions
+src/data.py                    load data, target, split, encoding + scaling + column selection
+src/model.py                   the Keras neural network and its training
+src/train.py                   experiments (cross-validation), final training, comparison, graphs
+src/experiments.py             NEW experiments that test each decision
+src/eda.py                     data checks, Portuguese vs Maths, correlations, graphs
+src/reasons.py                 why each input is or isn't used (shown in the app)
+tests/test_project.py          automated checks (target, split, leakage, parameters, 93.1%)
+data/                          the UCI data files and codebook
+models/                        saved preprocessor and network used by the app (+ dnn_weights.npz, a version-proof copy)
+results/                       all scores (results.json, experiments_extra.json, eda_summary.json), graphs, reproducibility files
+docs/                          all explanations (guide, data, architecture, maths, experiments, code, viva, limitations, report)
+docs/img/                      app screenshots
+docs/final/                    everything as PDFs + the prompt for studying with Claude (start with 00_START_HERE)
 ```
 
-Earlier, more advanced versions are kept in git history (tags `v1-two-scenarios` and `v2-advanced`).

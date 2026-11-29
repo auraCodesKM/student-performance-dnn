@@ -57,21 +57,9 @@ app.py (Streamlit)         load the two saved files once → for each entered st
 | Optimizer | Adam, learning rate 0.01 | Adapts each weight's step size; works without much tuning | SGD, SGD + momentum, RMSprop | Adam 0.767 · RMSprop 0.719 · momentum 0.718 · SGD 0.679 | Only Adam vs plain SGD is clearly beyond noise |
 | Learning rate | 0.01 | Better than 0.001 in the grid search | 0.001 | 0.767 vs 0.696 (16-8, dropout 0.4) | Only two values tried |
 | Dropout | 0.4 after each hidden layer | Prevents memorising 519 students | 0, 0.2, 0.6 | 0: 0.685 · 0.2: 0.715 · 0.4: 0.767 · 0.6: 0.741 | 0.4 vs 0.6 within noise |
-| Batch normalisation | **Not used** in this version | Network is shallow and inputs are already standardised | BatchNorm (used in the old `v2-advanced` PyTorch version) | – | – |
-| L1/L2 weight penalty | Not used | Dropout and early stopping already regularise | L2 weight decay (used in `v2-advanced`) | – | Not tested here |
+| Batch normalisation | **Not used** | Network is shallow and inputs are already standardised | BatchNorm | – | – |
+| L1/L2 weight penalty | Not used | Dropout and early stopping already regularise | L2 weight decay | – | Not tested here |
 | Weight initialisation | He normal, seed 42 | Suits ReLU | Glorot/Xavier, zeros (fails: symmetry) | – | Results depend on the seed (±0.02 CV F1) |
 | Batch size | 32 | Common middle ground | 1 (noisy, slow), all rows (slow progress) | – | Not tested here |
 | Early stopping | patience 20 on validation loss, best weights restored | Stops at the right time without guessing epochs | Fixed number of epochs | App model: 56 epochs, best 36 | The validation set is the **last** 15% of training rows (Keras `validation_split`), not stratified |
 | Threshold | 0.5 | Natural reading of a probability | Lower threshold to catch more at-risk students | – | Not tuned; recall 0.75 on test |
-
-## 4. What is NOT in this version (but was in `v2-advanced`)
-
-The tag `v2-advanced` holds an earlier, more complex version:
-- a PyTorch training loop;
-- an average of 5 networks;
-- BatchNorm;
-- Optuna tuning;
-- XGBoost;
-- many statistical tests.
-
-It was replaced by this simpler version so every part can be explained and defended. Its results were similar: test accuracy 0.915, cross-validation accuracy 0.925.

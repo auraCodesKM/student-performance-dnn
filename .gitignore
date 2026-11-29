@@ -1,8 +1,11 @@
 .venv/
 __pycache__/
 .DS_Store
-# course documents stay private
+results/*.log
+docs/_tmp.html
+# course documents stay private (not on GitHub); generated project PDFs in docs/final are shared
 *.pdf
 *.docx
-results/*.log
-!docs/*.pdf
+!docs/final/*.pdf
+docs/final/01_*
+docs/final/02_*

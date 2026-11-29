@@ -66,7 +66,7 @@ All numbers were recalculated from the CSV files with `python -m src.eda`, which
 | Accuracy of the rule "AT RISK if G2 < 10" | 89.7% | 91.9% |
 | Correlation of G1, G2 with G3 | 0.83, 0.92 | 0.80, 0.91 |
 
-![Portuguese vs Maths](results/figures/eda_subjects.png)
+![Portuguese vs Maths](../results/figures/eda_subjects.png)
 
 **Students in both files.**
 - The dataset authors' R script matches students across the two files on 13 personal columns (school, sex, age, address, famsize, Pstatus, Medu, Fedu, Mjob, Fjob, reason, nursery, internet). This gives **382 matches**, which we reproduced.
@@ -122,7 +122,7 @@ All numbers were recalculated from the CSV files with `python -m src.eda`, which
 | Internet at home | no 21% vs yes 14% |
 | Sex | male 19% vs female 13% |
 
-![Fail rate by category](results/figures/risk_by_category.png)
+![Fail rate by category](../results/figures/risk_by_category.png)
 
 ## 7. Relationships between inputs (multicollinearity)
 
@@ -135,7 +135,7 @@ All numbers were recalculated from the CSV files with `python -m src.eda`, which
 - **Variance inflation factor (VIF)** = 1 / (1 − R²) when one column is predicted from all the others. G1 4.05 and G2 4.03; every other column is below 2. All are below the common warning level of 5.
 - **Meaning:** G1 and G2 carry overlapping information. For prediction this is not an error (the network can use both). It only means the effect of each one separately cannot be interpreted cleanly.
 
-![Correlation heatmap](results/figures/eda_correlations_heatmap.png)
+![Correlation heatmap](../results/figures/eda_correlations_heatmap.png)
 
 ## 8. Unexpected or important relationships
 

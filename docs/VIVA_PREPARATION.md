@@ -64,12 +64,13 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 - **Follow-up:** "Which traditional models?" → logistic regression, decision tree, random forest, and also an SVM.
 - **Don't claim:** extra deliverables that don't exist.
 
-**A8. What is the difference between this version and the `v2-advanced` tag?**
-- **Say:** "v2-advanced was an earlier, more complex version: PyTorch, 5 networks averaged, Optuna, BatchNorm. I simplified it so I can explain and defend every line. The results were similar."
-- **Deeper:** v2-advanced used a custom PyTorch loop, 5-network ensemble, BatchNorm, AdamW, Optuna (40 trials), XGBoost and McNemar/bootstrap statistics; the current version uses Keras Sequential and small transparent grids.
-- **Evidence:** Tag `v2-advanced`: test accuracy 0.915. Current version: 0.931. Both are within seed noise.
-- **Follow-up:** "Why simplify?" → explainability. The complexity gave no measurable gain.
-- **Don't claim:** that the current version is more accurate because it is simpler.
+**A8. Why did you keep the model so small and simple?**
+- **Say:** "So that every part can be explained and checked, and because the evidence showed that bigger networks and more inputs didn't help. With 519 training students, a small network with dropout and early stopping is the right size."
+- **Deeper:** Simpler models are easier to explain, faster and less likely to overfit; complexity has to earn its place with evidence.
+- **Evidence:** NEW experiments: 64-32 hidden layers → CV F1 0.730, 16-8-4 → 0.723 vs 16-8 → 0.767; 20 or all inputs → about 0.65–0.67 vs 5 inputs → 0.767.
+- **Follow-up:** "Then why not just logistic regression?" (see G4)
+- **Don't claim:** that a bigger network would definitely be worse with more data.
+
 ---
 ## B. Dataset
 
@@ -441,7 +442,7 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 - **Say:** "Each Dense layer has inputs × neurons weights plus one bias per neuron. 5×16 + 16 = 96, then 16×8 + 8 = 136, then 8×1 + 1 = 9. Total 241. Dropout has none."
 - **Deeper:** Dense parameters = inputs × units + units.
 - **Evidence:** `model.summary()` → 241.
-- **Follow-up:** "How many in the old v2-advanced net?" → 369 per network (10→16→8→1 with BatchNorm).
+- **Follow-up:** "How many parameters with 10 inputs?" → 10×16+16 = 176, plus 136 and 9 = 321.
 - **Don't claim:** that dropout or activations have parameters.
 
 **F3. What are the matrix shapes?**
@@ -539,16 +540,16 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 - **Don't claim:** that it was tuned.
 
 **F16. Is batch normalisation used?**
-- **Say:** "Not in the current version. The inputs are already standardised and the network is shallow. The older v2-advanced version used BatchNorm."
+- **Say:** "Not in the current version. The inputs are already standardised and the network is shallow."
 - **Deeper:** BatchNorm normalises each layer's inputs per batch and learns a scale and shift; helpful in deep networks.
 - **Evidence:** No BatchNormalization layer in `build_model()`.
 - **Follow-up:** "Would it help?" → unlikely with 2 small layers; not tested in this version.
 - **Don't claim:** that BatchNorm is used.
 
 **F17. Why no L1 or L2 regularisation?**
-- **Say:** "Dropout and early stopping already prevent overfitting, and the network is small. L2 weight decay was used in the old version, but I didn't test it here."
+- **Say:** "Dropout and early stopping already prevent overfitting, and the network is small. I didn't test L2 here."
 - **Deeper:** L2 adds λΣw² to the loss (shrinks weights); L1 adds λΣ|w| (pushes weights to 0).
-- **Evidence:** Not in `build_model()`; used in v2-advanced (AdamW weight decay).
+- **Evidence:** Not in `build_model()`.
 - **Follow-up:** "How would you add it?" → kernel_regularizer=keras.regularizers.l2(1e-4).
 - **Don't claim:** that L2 was tested here.
 
@@ -642,7 +643,7 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 - **Say:** "Quite a bit, honestly. With 5 different random seeds, the same settings give CV F1 from 0.72 to 0.77, an average of 0.74. Retraining with 10 seeds gives test accuracy from 90% to 93.8%. My seed, 42, happened to be on the good side."
 - **Deeper:** Random initialisation, dropout masks and batch order change with the seed; small data amplifies this.
 - **Evidence:** CV F1 over 5 seeds: 0.718–0.767; test accuracy over 10 seeds: 0.900–0.938.
-- **Follow-up:** "Why not average several seeds?" → an ensemble (as in v2-advanced) reduces this; kept simple here.
+- **Follow-up:** "Why not average several seeds?" → averaging several seeds (an ensemble) would reduce this; kept simple here.
 - **Don't claim:** that 0.767 is the expected performance. The honest CV estimate is about 0.74.
 
 **G10. Which of your claims are solid and which are not?**

@@ -107,7 +107,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | G2 is very close to G3 (correlation 0.92) | Grades will be the strongest inputs |
 | Some students have many absences (up to 32) | Kept: these are real students, not errors |
 
-![G3 distribution](results/figures/g3_distribution.png)
+![G3 distribution](../results/figures/g3_distribution.png)
 
 ---
 
@@ -161,7 +161,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 5. Repeat for all batches (one epoch), then check the validation loss.
 6. Early stopping: the model trained for 56 epochs and kept the weights from **epoch 36**, the best one.
 
-![Learning curve](results/figures/learning_curve.png)
+![Learning curve](../results/figures/learning_curve.png)
 
 **Reading the curve:** both losses drop quickly, then flatten out, so the network learned. The training loss is a bit higher because dropout is switched on during training.
 
@@ -197,7 +197,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 
 **D. Optimizer:** Adam **0.767** (chosen) · SGD 0.679 (CV F1)
 
-![Why these choices](results/figures/choices.png)
+![Why these choices](../results/figures/choices.png)
 
 ---
 
@@ -214,7 +214,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | **Really passed (110)** | **106** correct | 4 false alarms |
 | **Really failed (20)** | 5 missed | **15** caught |
 
-![Confusion matrix](results/figures/confusion.png)
+![Confusion matrix](../results/figures/confusion.png)
 
 ### Comparison with traditional machine learning (the brief asks for at least one; we used three)
 
@@ -227,7 +227,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | SVM (NEW check) | Finds a curved boundary with the widest margin | 0.931 | 0.766 | 0.750 | 0.915 | 0.744 |
 | Always say "pass" | No model | – | – | – | 0.846 | 0 |
 
-![Comparison](results/figures/comparison.png)
+![Comparison](../results/figures/comparison.png)
 
 **How to explain this:**
 - **It was a fair test:** same students, same 5 inputs, same 5 folds. Each traditional model also got a small grid search of its main setting.
@@ -243,7 +243,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 1. Give every one of the 45 columns an **information score** (mutual information), using the training students only.
 2. Keep the top 5. Section 6A shows that 5 worked best.
 
-![Feature scores](results/figures/feature_scores.png)
+![Feature scores](../results/figures/feature_scores.png)
 
 | Input | Used? | Rank | Why |
 |---|---|---|---|
@@ -294,24 +294,24 @@ It opens at http://localhost:8501. Reload the page (Cmd + R) to reset all inputs
 
 ### Tab 1: Predict
 
-![Predict, PASS](docs/img/1_predict_pass.png)
+![Predict, PASS](img/1_predict_pass.png)
 
 - **The form:** all 32 inputs in the brief's 4 groups (Demographic, Academic, Social, Behavioural). The 5 inputs the model uses are marked "used by model", and each input has a (?) tooltip saying why it is or isn't used.
 - **The result panel:** PASS (green) or AT RISK (red), the chance of failing, and a note when it is close to 50%.
 - **"What pushed this result":** for each used input that differs from a typical student, it sets that input back to typical and shows how much the chance changes.
 
-![Predict, AT RISK](docs/img/2_predict_at_risk.png)
+![Predict, AT RISK](img/2_predict_at_risk.png)
 
 ### Tab 2: Results & graphs
 
-![Results](docs/img/3_results_0.png)
+![Results](img/3_results_0.png)
 
 Test scores, the confusion matrix in words, the comparison with traditional ML (graph and table), the "why these choices" graph, the learning curve, and a table of the final network settings.
 
 ### Tab 3: Feature choices
 
-![Feature choices](docs/img/4_features_0.png)
-![Ask about any input](docs/img/4_features_1.png)
+![Feature choices](img/4_features_0.png)
+![Ask about any input](img/4_features_1.png)
 
 How the inputs were chosen, the 5 / 10 / 20 / all table, the information-score graph, an **"Ask about any input"** box (shows used / not used, reason, score, rank and fail rate per value), and a table of all 32 inputs.
 
