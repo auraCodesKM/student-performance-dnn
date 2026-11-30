@@ -2,6 +2,7 @@
 
 Run:  python -m src.experiments            (about 10 minutes on a laptop)
       python -m src.experiments subjects   (Portuguese vs Maths with the same pipeline, about 3 minutes)
+      python -m src.experiments checklist  (Leaky ReLU, class weights, regression; writes results/checklist_experiments.json)
 Writes results/experiments_extra.json (figures: python -m src.figures).
 
 Protocol (identical to src/train.py): the same 519 training students and the same 5 stratified folds (FOLDS, seed 42)
@@ -52,19 +53,28 @@ def summarise(folds):
     return {"mean": df.mean().to_dict(), "std": df.std(ddof=1).to_dict()}
 
 
-def cv_dnn(train, settings, k=5, numeric=NUMERIC, categorical=CATEGORICAL):
-    """5-fold CV of the Keras network with all metrics (mean and standard deviation over the folds)."""
+def cv_dnn(train, settings, k=5, numeric=NUMERIC, categorical=CATEGORICAL, balance=False):
+    """5-fold CV of the Keras network with all metrics (mean and standard deviation over the folds).
+    balance=True trains with class weights (see balanced_weights)."""
     folds = []
     for fit_rows, check_rows in FOLDS.split(train, train.at_risk):
         part, check = train.iloc[fit_rows], train.iloc[check_rows]
         prep = make_preprocessor(k, numeric, categorical).fit(part, part.at_risk)
         net = build_model(prep.transform(part).shape[1], **settings)
-        train_model(net, prep.transform(part), part.at_risk.to_numpy())
+        y_part = part.at_risk.to_numpy()
+        train_model(net, prep.transform(part), y_part, balanced_weights(y_part) if balance else None)
         folds.append(all_scores(check.at_risk, predict_at_risk(net, prep.transform(check))))
     out = summarise(folds)
     print(f"  {settings} k={k} -> CV F1 {out['mean']['f1']:.3f} ± {out['std']['f1']:.3f}, "
           f"acc {out['mean']['accuracy']:.3f}, recall {out['mean']['recall']:.3f}", flush=True)
     return out
+
+
+def balanced_weights(y):
+    """Class weights that make both classes count equally in the loss: n / (2 x students in that class).
+    For the 519 training students (439 pass, 80 at risk): pass 0.59, at risk 3.24."""
+    n, pos = len(y), int(np.sum(y))
+    return {0: n / (2 * (n - pos)), 1: n / (2 * pos)}
 
 
 def cv_fixed(train, settings, numeric, categorical):
@@ -280,9 +290,88 @@ def compare_subjects_models():
     return out
 
 
+def regression_scores(g3, pred):
+    """Regression metrics for predicted final grades, plus the same predictions read as a class (AT RISK if < 10)."""
+    from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+    g3, pred = np.asarray(g3, dtype=float), np.asarray(pred, dtype=float)
+    as_class = all_scores((g3 < 10).astype(int), 1 / (1 + np.exp(pred - 10)))  # >= 0.5 exactly when pred <= 10
+    return {"mae": mean_absolute_error(g3, pred), "rmse": float(np.sqrt(mean_squared_error(g3, pred))),
+            "r2": r2_score(g3, pred), **{f"class_{m}": v for m, v in as_class.items()}}
+
+
+def regression_models(part, check, settings, seed=42):
+    """Fit every regression model on `part` and predict G3 for `check`. Same 5 inputs as the classifier."""
+    from sklearn.linear_model import LinearRegression
+    prep = make_preprocessor(5).fit(part, part.at_risk)  # the same 5 columns the classification model uses
+    Xp, Xc = prep.transform(part), prep.transform(check)
+    net = build_model(5, **settings | {"seed": seed}, task="regression")
+    train_model(net, Xp, part.G3.to_numpy(dtype=float))
+    return {"DNN regression": net.predict(Xc, verbose=0)[:, 0],
+            "Linear regression": LinearRegression().fit(Xp, part.G3).predict(Xc),
+            "Rule: G3 = G2": check.G2.to_numpy(dtype=float),
+            "Always the average grade": np.full(len(check), part.G3.mean())}
+
+
+def checklist():
+    """The professor's checklist items that were missing: Leaky ReLU, handling imbalance with class weights, and a
+    regression version (predict the final grade G3). Same 519 training students, same 5 folds, same settings.
+    Nothing here changes the app's model. Writes results/checklist_experiments.json (about 3 minutes)."""
+    start = time.time()
+    report = json.load(open("results/results.json"))
+    final = report["settings"] | {"hidden": tuple(report["settings"]["hidden"])}
+    train, test = split(load_data())
+    seeds = [42, 0, 1, 2, 3]
+    out = {"protocol": "5-fold CV on the 519 training students (same folds as src/train.py), 5 seeds each; "
+                       "test = the 130 test students, scored once, for information only (the app model is unchanged)"}
+
+    print("1. Leaky ReLU (Keras default slope 0.2 for negative inputs) vs ReLU, 5 seeds each")
+    out["leaky_relu"] = {str(sd): cv_dnn(train, final | {"activation": "leaky_relu", "seed": sd}) for sd in seeds}
+
+    print("2. class weights (balanced) vs none, 5 seeds each")
+    out["class_weights"] = {str(sd): cv_dnn(train, final | {"seed": sd}, balance=True) for sd in seeds}
+    out["class_weight_values"] = balanced_weights(train.at_risk.to_numpy())
+
+    print("3. regression: predict G3")
+    folds = {}
+    for fit_rows, check_rows in FOLDS.split(train, train.at_risk):
+        part, check = train.iloc[fit_rows], train.iloc[check_rows]
+        for sd in seeds:
+            preds = regression_models(part, check, final, sd)
+            for name, pred in preds.items():
+                if name == "DNN regression" or sd == 42:  # only the network depends on the seed
+                    key = name if name != "DNN regression" else f"DNN regression (seed {sd})"
+                    folds.setdefault(key, []).append(regression_scores(check.G3, pred))
+    out["regression_cv"] = {n: summarise(f) for n, f in folds.items()}
+    for n, r in out["regression_cv"].items():
+        print(f"  {n}: MAE {r['mean']['mae']:.2f}, RMSE {r['mean']['rmse']:.2f}, R2 {r['mean']['r2']:.3f}, "
+              f"as class: acc {r['mean']['class_accuracy']:.3f} F1 {r['mean']['class_f1']:.3f}")
+
+    print("4. final test (130 students), for information")
+    preds = regression_models(train, test, final)
+    out["regression_test"] = {n: regression_scores(test.G3, p) for n, p in preds.items()}
+    out["regression_test_predictions"] = {"G3": test.G3.tolist(), "DNN regression": preds["DNN regression"].tolist(),
+                                          "index": test.index.tolist()}
+    prep = make_preprocessor(5).fit(train, train.at_risk)
+    y = train.at_risk.to_numpy()
+    tests = {}
+    for name, act, w in [("Leaky ReLU", "leaky_relu", None), ("ReLU + class weights", "relu", balanced_weights(y))]:
+        net = build_model(5, **final | {"activation": act})
+        train_model(net, prep.transform(train), y, w)
+        tests[name] = all_scores(test.at_risk, predict_at_risk(net, prep.transform(test[FEATURES])))
+    out["classification_test"] = tests
+    for n, r in {**out["regression_test"], **tests}.items():
+        print(f"  {n}: {({m: round(v, 3) for m, v in r.items()})}")
+    out["minutes"] = (time.time() - start) / 60
+    with open("results/checklist_experiments.json", "w") as f:
+        json.dump(out, f, indent=2, default=float)
+    print(f"done in {out['minutes']:.1f} min")
+
+
 if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["subjects"]:  # python -m src.experiments subjects   (about 3 minutes)
         compare_subjects_models()
+    elif sys.argv[1:] == ["checklist"]:  # python -m src.experiments checklist  (Leaky ReLU, class weights, regression)
+        checklist()
     else:
         main()

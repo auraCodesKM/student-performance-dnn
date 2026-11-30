@@ -72,4 +72,7 @@ import pandas as pd
 probs, saved = pd.read_csv("results/test_probabilities.csv", index_col=0), json.load(open("results/experiments_extra.json"))["final_test"]
 check("figures: saved test probabilities of the traditional models give their saved test accuracy",
       all(abs(((probs[n] >= 0.5).astype(int) == test.at_risk.loc[probs.index]).mean() - saved[n]["accuracy"]) < 1e-9 for n in probs))
+reg = build_model(5, hidden=(16, 8), dropout=0.4, learning_rate=0.01, task="regression")
+check("regression version: same 241 parameters, linear output, MSE loss",
+      reg.count_params() == 241 and reg.layers[-1].activation.__name__ == "linear" and reg.loss == "mse")
 print("all checks passed")

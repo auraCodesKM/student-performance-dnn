@@ -38,7 +38,8 @@ def load():
     df = load_data()
     train, test = split(df)
     res = {name: json.load(open(f"results/{name}.json")) for name in
-           ["results", "experiments_extra", "subject_comparison", "eda_summary", "training_history"]}
+           ["results", "experiments_extra", "subject_comparison", "eda_summary", "training_history",
+                            "checklist_experiments"]}
     try:
         with warnings.catch_warnings():  # other scikit-learn versions warn when unpickling; Keras then fails anyway
             warnings.simplefilter("ignore")
@@ -361,7 +362,7 @@ def design_checks(d):
     e = d["experiments_extra"]
     seeds = [r["mean"]["f1"] for r in e["seeds"].values()]
     lo, hi = min(seeds), max(seeds)
-    panels = [("activation", "Activation", "relu", {"relu": "ReLU", "tanh": "tanh", "sigmoid": "sigmoid"}),
+    panels = [("activation", "Activation", "relu", {"relu": "ReLU", "tanh": "tanh", "sigmoid": "sigmoid", "leaky_relu": "Leaky ReLU"}),
               ("optimizer", "Optimizer", "adam", {"adam": "Adam", "sgd": "SGD", "sgd_momentum": "SGD+mom.", "rmsprop": "RMSprop"}),
               ("dropout", "Dropout rate", "0.4", {}),
               ("hidden", "Hidden layers", "16-8", {})]
@@ -369,6 +370,8 @@ def design_checks(d):
     for ax, (key, title, chosen, names) in zip(axes, panels):
         keys = sorted(e[key], key=lambda k: float(k) if key == "dropout" else 0) if key == "dropout" else list(e[key])
         vals = [e[key][k]["mean"]["f1"] for k in keys]
+        if key == "activation":  # Leaky ReLU, added later (results/checklist_experiments.json, seed 42 like the rest)
+            keys, vals = keys + ["leaky_relu"], vals + [d["checklist_experiments"]["leaky_relu"]["42"]["mean"]["f1"]]
         ax.axhspan(lo, hi, color=LIGHT, alpha=0.9, zorder=0, label="seed-to-seed range")
         bars = ax.bar([names.get(k, k) for k in keys], vals, color=[GREEN if k == chosen else GREY for k in keys], width=0.65)
         bar_labels(ax, bars)
@@ -526,9 +529,63 @@ def model_comparison(d):
     return save(fig, "6_evaluation", "model_comparison")
 
 
+def leaky_and_class_weights(d):
+    """ReLU vs Leaky ReLU vs ReLU + class weights, each with the same 5 seeds (cross-validation)."""
+    e, c = d["experiments_extra"], d["checklist_experiments"]
+    runs = {"ReLU\n(app)": e["seeds"], "Leaky ReLU": c["leaky_relu"], "ReLU +\nclass weights": c["class_weights"]}
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.6))
+    for i, (name, block) in enumerate(runs.items()):
+        f1 = [r["mean"]["f1"] for r in block.values()]
+        colour = GREEN if i == 0 else GREY
+        a.scatter(i + np.linspace(-0.12, 0.12, len(f1)), f1, color=colour, s=40, zorder=3, alpha=0.8)
+        a.hlines(np.mean(f1), i - 0.25, i + 0.25, color=DARK, lw=2)
+        a.text(i + 0.3, np.mean(f1), f"mean {np.mean(f1):.3f}", va="center", fontsize=8.5)
+        for j, m in enumerate(["precision", "recall"]):
+            v = np.mean([r["mean"][m] for r in block.values()])
+            b.bar(i + (j - 0.5) * 0.36, v, 0.34, color=["#52525b", ORANGE][j], label=m if i == 0 else None)
+            b.text(i + (j - 0.5) * 0.36, v + 0.01, f"{v:.2f}", ha="center", fontsize=8.5)
+    a.set(xticks=range(3), xticklabels=list(runs), ylabel="cross-validation F1 (each dot = one seed)", ylim=(0.68, 0.79),
+          xlim=(-0.5, 2.9), title="Same 5 seeds each: all three are a tie")
+    b.set(xticks=range(3), xticklabels=list(runs), ylabel="mean over the 5 seeds", ylim=(0, 1.12),
+          title="Class weights did not raise recall here")
+    b.legend(loc="upper center", ncol=2); a.grid(axis="x", visible=False); b.grid(axis="x", visible=False)
+    fig.tight_layout()
+    return save(fig, "5_experiments", "leaky_relu_and_class_weights")
+
+
+def regression(d):
+    """The regression version: predict the final grade G3 itself."""
+    c = d["checklist_experiments"]
+    t = c["regression_test_predictions"]
+    g3, pred = np.array(t["G3"]), np.array(t["DNN regression"])
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 4.2), gridspec_kw={"width_ratios": [1, 1.3]})
+    a.scatter(g3 + np.random.default_rng(0).uniform(-0.2, 0.2, len(g3)), pred, s=16, alpha=0.6,
+              color=[ORANGE if v < 10 else GREEN for v in g3], lw=0)
+    a.plot([0, 20], [0, 20], color=GREY, ls=":", lw=1)
+    a.axvline(9.5, color=DARK, ls="--", lw=0.8); a.axhline(10, color=DARK, ls="--", lw=0.8)
+    r = c["regression_test"]["DNN regression"]
+    a.set(xlabel="actual final grade G3", ylabel="predicted G3 (DNN regression)", xlim=(-1, 20), ylim=(-1, 20),
+          title=f"Test students: MAE {r['mae']:.2f} marks, R² {r['r2']:.2f}")
+    cv = c["regression_cv"]
+    dnn = [v["mean"] for k, v in cv.items() if k.startswith("DNN")]
+    rows = [("Always the average", cv["Always the average grade"]["mean"]), ("Rule: G3 = G2", cv["Rule: G3 = G2"]["mean"]),
+            ("Linear regression", cv["Linear regression"]["mean"]), ("DNN regression\n(mean of 5 seeds)",
+            {m: np.mean([x[m] for x in dnn]) for m in ["mae", "r2"]})]
+    x = np.arange(len(rows))
+    bars = b.bar(x, [m["mae"] for _, m in rows], 0.6, color=[GREY, GREY, GREY, GREEN])
+    for bar, (_, m) in zip(bars, rows):
+        b.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.04, f"MAE {m['mae']:.2f}\nR² {round(m['r2'], 2) + 0.0:.2f}",
+               ha="center", fontsize=8.5)
+    b.set(xticks=x, xticklabels=[n for n, _ in rows], ylabel="cross-validation MAE (marks, lower = better)",
+          ylim=(0, 2.9), title="Linear regression beats the DNN at predicting the exact mark")
+    b.grid(axis="x", visible=False)
+    fig.tight_layout()
+    return save(fig, "6_evaluation", "regression")
+
+
 ALL = [dataset_comparison, rule_vs_model_by_subject, target_distribution, g2_vs_g3, correlation_heatmap, risk_by_category, outliers,
        feature_scores, feature_count, without_grades, address_check, permutation_importance, architecture, learning_curve,
-       grid_search, design_checks, seed_variation, confusion, metrics, probability_distribution, roc_curves, model_comparison]
+       grid_search, design_checks, leaky_and_class_weights, seed_variation, confusion, metrics, probability_distribution, roc_curves, model_comparison, regression]
 
 
 def main():
