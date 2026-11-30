@@ -40,7 +40,9 @@ def load():
     res = {name: json.load(open(f"results/{name}.json")) for name in
            ["results", "experiments_extra", "subject_comparison", "eda_summary", "training_history"]}
     try:
-        prep, net = joblib.load("models/preprocessor.joblib"), keras.models.load_model("models/dnn.keras")
+        with warnings.catch_warnings():  # other scikit-learn versions warn when unpickling; Keras then fails anyway
+            warnings.simplefilter("ignore")
+            prep, net = joblib.load("models/preprocessor.joblib"), keras.models.load_model("models/dnn.keras")
     except Exception:  # other Keras/scikit-learn versions (e.g. Kaggle) cannot open these files: rebuild the same model
         s, w = res["results"]["settings"], np.load("models/dnn_weights.npz")
         prep = make_preprocessor(res["results"]["k"]).fit(train, train.at_risk)  # deterministic: same as the saved one
