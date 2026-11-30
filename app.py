@@ -195,7 +195,13 @@ with tab_results:
     st.image("results/figures/5_experiments/grid_search.png")
     st.image("results/figures/5_experiments/design_checks.png",
              caption="Grey band = how much the score moves when only the random seed changes. Bars inside it are a tie.")
+    st.image("results/figures/5_experiments/leaky_relu_and_class_weights.png",
+             caption="Leaky ReLU and class weights (for the imbalance), each with the same 5 seeds: both tie with the app's choice.")
     st.image("results/figures/5_experiments/seed_variation.png")
+    st.markdown("**Regression version: predicting the exact final grade** (same network, linear output, MSE loss)")
+    st.image("results/figures/6_evaluation/regression.png",
+             caption="The network predicts G3 within about 1.2 marks on average, but plain linear regression is more accurate. "
+                     "For the pass / at-risk warning, the classification model above is the better tool.")
     st.markdown("**The network and how it learned**")
     st.image("results/figures/4_model/architecture.png", width=620)
     st.image("results/figures/4_model/learning_curve.png",
@@ -206,7 +212,8 @@ with tab_results:
 |---|---|---|
 | Inputs | {len(kept)} columns | Feature selection (tab 3) |
 | Hidden layers | {s['hidden'][0]} then {s['hidden'][1]} neurons | Best of the grid search |
-| Activation | {s['activation']} | Top of the activation test; sigmoid about the same, tanh worse (graph above) |
+| Activation | {s['activation']} | Top of the activation test; sigmoid and Leaky ReLU about the same, tanh worse (graph above) |
+| Initialisation | He (Kaiming) normal | Starting weights scaled for ReLU layers |
 | Dropout | {s['dropout']} | Best of the grid search; stops the network memorising |
 | Output | 1 neuron, sigmoid | Gives a probability between 0 and 1 |
 | Loss | binary cross-entropy | Standard loss for yes/no predictions |
