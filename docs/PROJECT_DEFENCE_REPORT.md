@@ -37,7 +37,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | `src/eda.py` | Data checks, Portuguese vs Maths, correlations, VIF, graphs |
 | `src/reasons.py` | Why each input is or is not used |
 | `app.py` | Streamlit app (Predict, Results & graphs, Feature choices, About) |
-| `tests/test_project.py` | 16 automated checks |
+| `tests/test_project.py` | 17 automated checks |
 | `models/` | `preprocessor.joblib`, `dnn.keras`, `dnn_weights.npz` (version-proof copy) |
 | `results/` | `results.json`, `experiments_extra.json`, `eda_summary.json`, figures, reproducibility CSVs |
 
@@ -294,7 +294,7 @@ See the decision table in `MODEL_ARCHITECTURE.md` section 3. Each row gives: wha
 cd ~/Desktop/DNN && source .venv/bin/activate         # or: python3.12 -m venv .venv && pip install -r requirements.txt
 streamlit run app.py                                   # the app (http://localhost:8501)
 jupyter lab student_performance_dnn.ipynb              # the notebook (runs in under a minute)
-python tests/test_project.py                           # 16 automated checks
+python tests/test_project.py                           # 17 automated checks
 python -m src.eda                                      # EDA numbers -> results/eda_summary.json
 python -m src.train                                    # original experiments + final model (about 25 min; overwrites models/)
 python -m src.experiments                              # NEW checks (about 10 min)

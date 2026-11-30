@@ -974,7 +974,7 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
 288          main()
 ```
 
-## `src/figures.py` (523 lines)
+## `src/figures.py` (542 lines)
 
 *Every graph in the project, drawn in one consistent style from the saved results and the saved app model (nothing is retrained).*
 
@@ -990,7 +990,7 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
   7  """
 ```
 
-**Lines 8–20.** Keras on PyTorch, then the libraries: json, warnings, joblib, keras, matplotlib, numpy, and the scikit-learn metrics for the confusion matrix and ROC curve.
+**Lines 8–21.** Keras on PyTorch, then the libraries: json, warnings, joblib, keras, matplotlib, numpy, and the scikit-learn metrics for the confusion matrix and ROC curve.
 
 ```python
   8  import os
@@ -1004,621 +1004,646 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
  16  import keras
  17  import matplotlib.pyplot as plt
  18  import numpy as np
- 19  from matplotlib.patches import Circle
- 20  from sklearn.metrics import confusion_matrix, roc_curve
+ 19  import pandas as pd
+ 20  from matplotlib.patches import Circle
+ 21  from sklearn.metrics import confusion_matrix, roc_curve
 ```
 
-**Lines 22–23.** Our own data and model functions.
+**Lines 23–24.** Our own data and model functions.
 
 ```python
- 22  from src.data import FEATURES, NUMERIC, load_data, make_preprocessor, split
- 23  from src.model import build_model, predict_at_risk
+ 23  from src.data import FEATURES, NUMERIC, load_data, make_preprocessor, split
+ 24  from src.model import build_model, predict_at_risk
 ```
 
-**Lines 25–32.** Output folder, the six colours (green = our model / chosen setting, orange = at risk, grey = others), and one shared style for every graph: fonts, no top/right border, light grid, left-aligned bold titles.
+**Lines 26–33.** Output folder, the six colours (green = our model / chosen setting, orange = at risk, grey = others), and one shared style for every graph: fonts, no top/right border, light grid, left-aligned bold titles.
 
 ```python
- 25  OUT = "results/figures"
- 26  GREEN, ORANGE, GREY, DARK, LIGHT, BLUE = "#15803d", "#ea580c", "#a1a1aa", "#18181b", "#e4e4e7", "#2563eb"
- 27  plt.rcParams.update({
- 28      "figure.dpi": 110, "savefig.dpi": 200, "savefig.bbox": "tight", "font.size": 10, "axes.titlesize": 12,
- 29      "axes.titleweight": "bold", "axes.titlelocation": "left", "axes.labelsize": 10, "xtick.labelsize": 9,
- 30      "ytick.labelsize": 9, "legend.fontsize": 9, "legend.frameon": False, "axes.spines.top": False,
- 31      "axes.spines.right": False, "axes.edgecolor": "#52525b", "axes.grid": True, "grid.color": LIGHT,
- 32      "grid.linewidth": 0.8, "axes.axisbelow": True, "text.color": DARK, "axes.labelcolor": DARK})
+ 26  OUT = "results/figures"
+ 27  GREEN, ORANGE, GREY, DARK, LIGHT, BLUE = "#15803d", "#ea580c", "#a1a1aa", "#18181b", "#e4e4e7", "#2563eb"
+ 28  plt.rcParams.update({
+ 29      "figure.dpi": 110, "savefig.dpi": 200, "savefig.bbox": "tight", "font.size": 10, "axes.titlesize": 12,
+ 30      "axes.titleweight": "bold", "axes.titlelocation": "left", "axes.labelsize": 10, "xtick.labelsize": 9,
+ 31      "ytick.labelsize": 9, "legend.fontsize": 9, "legend.frameon": False, "axes.spines.top": False,
+ 32      "axes.spines.right": False, "axes.edgecolor": "#52525b", "axes.grid": True, "grid.color": LIGHT,
+ 33      "grid.linewidth": 0.8, "axes.axisbelow": True, "text.color": DARK, "axes.labelcolor": DARK})
 ```
 
-**Lines 35–50.** Loads everything the graphs need: the data and the same split, the five saved result files, and the saved app model. If this computer's Keras or scikit-learn cannot open the saved files (e.g. Kaggle), it rebuilds the identical model from `dnn_weights.npz`. Then it predicts the 130 test students once.
+**Lines 36–51.** Loads everything the graphs need: the data and the same split, the five saved result files, and the saved app model. If this computer's Keras or scikit-learn cannot open the saved files (e.g. Kaggle), it rebuilds the identical model from `dnn_weights.npz`. Then it predicts the 130 test students once.
 
 ```python
- 35  def load():
- 36      """Everything the figures need: data, split, saved results, saved model and its test probabilities."""
- 37      df = load_data()
- 38      train, test = split(df)
- 39      res = {name: json.load(open(f"results/{name}.json")) for name in
- 40             ["results", "experiments_extra", "subject_comparison", "eda_summary", "training_history"]}
- 41      try:
- 42          prep, net = joblib.load("models/preprocessor.joblib"), keras.models.load_model("models/dnn.keras")
- 43      except Exception:  # other Keras/scikit-learn versions (e.g. Kaggle) cannot open these files: rebuild the same model
- 44          s, w = res["results"]["settings"], np.load("models/dnn_weights.npz")
- 45          prep = make_preprocessor(res["results"]["k"]).fit(train, train.at_risk)  # deterministic: same as the saved one
- 46          net = build_model(res["results"]["k"], hidden=tuple(s["hidden"]), dropout=s["dropout"],
- 47                            learning_rate=s["learning_rate"], activation=s["activation"], optimizer=s["optimizer"])
- 48          net.set_weights([w[f"w{i}"] for i in range(len(w.files))])
- 49      p_dnn = predict_at_risk(net, prep.transform(test[FEATURES]))
- 50      return {"df": df, "train": train, "test": test, "p_dnn": p_dnn, "prep": prep, "net": net, **res}
+ 36  def load():
+ 37      """Everything the figures need: data, split, saved results, saved model and its test probabilities."""
+ 38      df = load_data()
+ 39      train, test = split(df)
+ 40      res = {name: json.load(open(f"results/{name}.json")) for name in
+ 41             ["results", "experiments_extra", "subject_comparison", "eda_summary", "training_history"]}
+ 42      try:
+ 43          prep, net = joblib.load("models/preprocessor.joblib"), keras.models.load_model("models/dnn.keras")
+ 44      except Exception:  # other Keras/scikit-learn versions (e.g. Kaggle) cannot open these files: rebuild the same model
+ 45          s, w = res["results"]["settings"], np.load("models/dnn_weights.npz")
+ 46          prep = make_preprocessor(res["results"]["k"]).fit(train, train.at_risk)  # deterministic: same as the saved one
+ 47          net = build_model(res["results"]["k"], hidden=tuple(s["hidden"]), dropout=s["dropout"],
+ 48                            learning_rate=s["learning_rate"], activation=s["activation"], optimizer=s["optimizer"])
+ 49          net.set_weights([w[f"w{i}"] for i in range(len(w.files))])
+ 50      p_dnn = predict_at_risk(net, prep.transform(test[FEATURES]))
+ 51      return {"df": df, "train": train, "test": test, "p_dnn": p_dnn, "prep": prep, "net": net, **res}
 ```
 
-**Lines 53–58.** Safety check: the model's test accuracy and confusion matrix must equal `results/results.json`, otherwise stop.
+**Lines 54–59.** Safety check: the model's test accuracy and confusion matrix must equal `results/results.json`, otherwise stop.
 
 ```python
- 53  def check_numbers(d):
- 54      """Stop if the saved app model no longer gives the saved test results (so no figure can show a stale number)."""
- 55      y, pred = d["test"].at_risk.to_numpy(), (d["p_dnn"] >= 0.5).astype(int)
- 56      saved = d["results"]["models"]["DNN (neural network)"]["test"]
- 57      assert abs((pred == y).mean() - saved["accuracy"]) < 1e-9, "app model accuracy differs from results.json"
- 58      assert confusion_matrix(y, pred).tolist() == d["results"]["confusion_matrix"], "confusion matrix differs"
+ 54  def check_numbers(d):
+ 55      """Stop if the saved app model no longer gives the saved test results (so no figure can show a stale number)."""
+ 56      y, pred = d["test"].at_risk.to_numpy(), (d["p_dnn"] >= 0.5).astype(int)
+ 57      saved = d["results"]["models"]["DNN (neural network)"]["test"]
+ 58      assert abs((pred == y).mean() - saved["accuracy"]) < 1e-9, "app model accuracy differs from results.json"
+ 59      assert confusion_matrix(y, pred).tolist() == d["results"]["confusion_matrix"], "confusion matrix differs"
 ```
 
-**Lines 61–64.** Saves a graph into its topic folder, e.g. `results/figures/6_evaluation/metrics.png`.
+**Lines 62–65.** Saves a graph into its topic folder, e.g. `results/figures/6_evaluation/metrics.png`.
 
 ```python
- 61  def save(fig, topic, name):
- 62      os.makedirs(f"{OUT}/{topic}", exist_ok=True)
- 63      fig.savefig(f"{OUT}/{topic}/{name}.png")
- 64      return fig
+ 62  def save(fig, topic, name):
+ 63      os.makedirs(f"{OUT}/{topic}", exist_ok=True)
+ 64      fig.savefig(f"{OUT}/{topic}/{name}.png")
+ 65      return fig
 ```
 
-**Lines 67–74.** Writes the value on top of each bar.
+**Lines 68–75.** Writes the value on top of each bar.
 
 ```python
- 67  def bar_labels(ax, bars, fmt="{:.3f}", inside=False):
- 68      for b in bars:
- 69          v = b.get_height()
- 70          ax.text(b.get_x() + b.get_width() / 2, v - 0.06 if inside else v + 0.012, fmt.format(v), ha="center",
- 71                  va="top" if inside else "bottom", fontsize=8.5, color="white" if inside else DARK)
- 72  
+ 68  def bar_labels(ax, bars, fmt="{:.3f}", inside=False):
+ 69      for b in bars:
+ 70          v = b.get_height()
+ 71          ax.text(b.get_x() + b.get_width() / 2, v - 0.06 if inside else v + 0.012, fmt.format(v), ha="center",
+ 72                  va="top" if inside else "bottom", fontsize=8.5, color="white" if inside else DARK)
  73  
- 74  # ---------------------------------------------------------------------------------------------- 1. dataset
+ 74  
+ 75  # ---------------------------------------------------------------------------------------------- 1. dataset
 ```
 
-**Lines 75–91.** 1_dataset: Portuguese vs Maths side by side: students, fail rate, final grade 0, students at MS.
+**Lines 76–92.** 1_dataset: Portuguese vs Maths side by side: students, fail rate, final grade 0, students at MS.
 
 ```python
- 75  def dataset_comparison(d):
- 76      s = d["eda_summary"]["subjects"]
- 77      por, mat = s["Portuguese"], s["Maths"]
- 78      panels = [("Students", [por["rows"], mat["rows"]], "{:.0f}"),
- 79                ("Students who fail (G3 < 10)", [por["at_risk_share"] * 100, mat["at_risk_share"] * 100], "{:.1f}%"),
- 80                ("Final grade of 0 (likely dropouts)", [por["G3_zero"], mat["G3_zero"]], "{:.0f}"),
- 81                ("Students at school MS", [por["students_per_school"]["MS"], mat["students_per_school"]["MS"]], "{:.0f}")]
- 82      fig, axes = plt.subplots(1, 4, figsize=(13, 3.2))
- 83      for ax, (title, vals, fmt) in zip(axes, panels):
- 84          bars = ax.bar(["Portuguese", "Maths"], vals, color=[GREEN, GREY], width=0.6)
- 85          for b, v in zip(bars, vals):
- 86              ax.text(b.get_x() + b.get_width() / 2, v, fmt.format(v), ha="center", va="bottom", fontsize=10, fontweight="bold")
- 87          ax.set_title(title, fontsize=10.5); ax.set_ylim(0, max(vals) * 1.22); ax.grid(axis="x", visible=False)
- 88      fig.suptitle("Portuguese vs Maths: the two files of the UCI Student Performance dataset", x=0.01, ha="left",
- 89                   fontweight="bold", fontsize=12)
- 90      fig.tight_layout()
- 91      return save(fig, "1_dataset", "dataset_comparison")
+ 76  def dataset_comparison(d):
+ 77      s = d["eda_summary"]["subjects"]
+ 78      por, mat = s["Portuguese"], s["Maths"]
+ 79      panels = [("Students", [por["rows"], mat["rows"]], "{:.0f}"),
+ 80                ("Students who fail (G3 < 10)", [por["at_risk_share"] * 100, mat["at_risk_share"] * 100], "{:.1f}%"),
+ 81                ("Final grade of 0 (likely dropouts)", [por["G3_zero"], mat["G3_zero"]], "{:.0f}"),
+ 82                ("Students at school MS", [por["students_per_school"]["MS"], mat["students_per_school"]["MS"]], "{:.0f}")]
+ 83      fig, axes = plt.subplots(1, 4, figsize=(13, 3.2))
+ 84      for ax, (title, vals, fmt) in zip(axes, panels):
+ 85          bars = ax.bar(["Portuguese", "Maths"], vals, color=[GREEN, GREY], width=0.6)
+ 86          for b, v in zip(bars, vals):
+ 87              ax.text(b.get_x() + b.get_width() / 2, v, fmt.format(v), ha="center", va="bottom", fontsize=10, fontweight="bold")
+ 88          ax.set_title(title, fontsize=10.5); ax.set_ylim(0, max(vals) * 1.22); ax.grid(axis="x", visible=False)
+ 89      fig.suptitle("Portuguese vs Maths: the two files of the UCI Student Performance dataset", x=0.01, ha="left",
+ 90                   fontweight="bold", fontsize=12)
+ 91      fig.tight_layout()
+ 92      return save(fig, "1_dataset", "dataset_comparison")
 ```
 
-**Lines 94–116.** 1_dataset: the proof test: on each file, the network's CV accuracy for 3 seeds vs the rule 'G2 < 10' and logistic regression.
+**Lines 95–117.** 1_dataset: the proof test: on each file, the network's CV accuracy for 3 seeds vs the rule 'G2 < 10' and logistic regression.
 
 ```python
- 94  def rule_vs_model_by_subject(d):
- 95      """Within each file: does our DNN beat the one-line rule 'G2 < 10'? (cross-validation accuracy)"""
- 96      s = d["subject_comparison"]
- 97      fig, ax = plt.subplots(figsize=(7.5, 3.4))
- 98      for i, subject in enumerate(["Portuguese", "Maths"]):
- 99          dnn = [v["accuracy"] for v in s[subject]["dnn_cv_by_seed"].values()]
-100          rule, lr = s[subject]["rule_cv"]["accuracy"], s[subject]["logistic_regression_cv"]["accuracy"]
-101          y = 1 - i
-102          ax.plot([min(dnn), max(dnn)], [y + 0.12] * 2, color=GREEN, lw=6, solid_capstyle="round", alpha=0.85)
-103          ax.scatter(dnn, [y + 0.12] * 3, color="white", edgecolor=GREEN, zorder=3, s=30)
-104          ax.scatter([rule], [y - 0.12], marker="D", color=ORANGE, s=60, zorder=3)
-105          ax.scatter([lr], [y - 0.12], marker="o", color=GREY, s=55, zorder=3)
-106          ax.text(max(dnn) + 0.003, y + 0.12, f"DNN {min(dnn):.3f}–{max(dnn):.3f} (3 seeds)", va="center", fontsize=8.5, color=GREEN)
-107          ax.text(max(rule, lr) + 0.003, y - 0.12, f"rule {rule:.3f} · logistic reg. {lr:.3f}", va="center", fontsize=8.5)
-108      ax.set(yticks=[1, 0], yticklabels=["Portuguese", "Maths"], xlim=(0.87, 0.97), ylim=(-0.5, 1.5),
-109             xlabel="5-fold cross-validation accuracy (training students)")
-110      ax.grid(axis="y", visible=False)
-111      ax.set_title("Same model, each file: rule 'G2 < 10' (◆) wins on Maths, DNN wins on Portuguese", fontsize=11)
-112      fig.tight_layout()
-113      return save(fig, "1_dataset", "rule_vs_model_by_subject")
-114  
+ 95  def rule_vs_model_by_subject(d):
+ 96      """Within each file: does our DNN beat the one-line rule 'G2 < 10'? (cross-validation accuracy)"""
+ 97      s = d["subject_comparison"]
+ 98      fig, ax = plt.subplots(figsize=(7.5, 3.4))
+ 99      for i, subject in enumerate(["Portuguese", "Maths"]):
+100          dnn = [v["accuracy"] for v in s[subject]["dnn_cv_by_seed"].values()]
+101          rule, lr = s[subject]["rule_cv"]["accuracy"], s[subject]["logistic_regression_cv"]["accuracy"]
+102          y = 1 - i
+103          ax.plot([min(dnn), max(dnn)], [y + 0.12] * 2, color=GREEN, lw=6, solid_capstyle="round", alpha=0.85)
+104          ax.scatter(dnn, [y + 0.12] * 3, color="white", edgecolor=GREEN, zorder=3, s=30)
+105          ax.scatter([rule], [y - 0.12], marker="D", color=ORANGE, s=60, zorder=3)
+106          ax.scatter([lr], [y - 0.12], marker="o", color=GREY, s=55, zorder=3)
+107          ax.text(max(dnn) + 0.003, y + 0.12, f"DNN {min(dnn):.3f}–{max(dnn):.3f} (3 seeds)", va="center", fontsize=8.5, color=GREEN)
+108          ax.text(max(rule, lr) + 0.003, y - 0.12, f"rule {rule:.3f} · logistic reg. {lr:.3f}", va="center", fontsize=8.5)
+109      ax.set(yticks=[1, 0], yticklabels=["Portuguese", "Maths"], xlim=(0.87, 0.97), ylim=(-0.5, 1.5),
+110             xlabel="5-fold cross-validation accuracy (training students)")
+111      ax.grid(axis="y", visible=False)
+112      ax.set_title("Same model, each file: rule 'G2 < 10' (◆) wins on Maths, DNN wins on Portuguese", fontsize=11)
+113      fig.tight_layout()
+114      return save(fig, "1_dataset", "rule_vs_model_by_subject")
 115  
-116  # ---------------------------------------------------------------------------------------------- 2. EDA
+116  
+117  # ---------------------------------------------------------------------------------------------- 2. EDA
 ```
 
-**Lines 117–132.** 2_eda: how many students got each final grade (orange = at risk), and the class balance 549 vs 100.
+**Lines 118–133.** 2_eda: how many students got each final grade (orange = at risk), and the class balance 549 vs 100.
 
 ```python
-117  def target_distribution(d):
-118      df = d["df"]
-119      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.6), gridspec_kw={"width_ratios": [2.4, 1]})
-120      counts = df.G3.value_counts().sort_index()
-121      a.bar(counts.index, counts.values, color=[ORANGE if g < 10 else GREEN for g in counts.index], width=0.8)
-122      a.axvline(9.5, color=DARK, ls="--", lw=1); a.text(9.3, counts.max() * 0.95, "pass mark (10)", ha="right", fontsize=8.5)
-123      a.annotate(f"{(df.G3 == 0).sum()} students with G3 = 0\n(all with 0 absences)", xy=(0, (df.G3 == 0).sum()),
-124                 xytext=(1.5, counts.max() * 0.55), arrowprops={"arrowstyle": "->", "color": DARK}, fontsize=8.5)
-125      a.set(xlabel="final grade G3 (0–20)", ylabel="students", title="Final grades: orange = AT RISK (G3 < 10)")
-126      n_risk = int(df.at_risk.sum())
-127      bars = b.bar(["PASS", "AT RISK"], [len(df) - n_risk, n_risk], color=[GREEN, ORANGE], width=0.6)
-128      for bar, v in zip(bars, [len(df) - n_risk, n_risk]):
-129          b.text(bar.get_x() + bar.get_width() / 2, v, f"{v}\n({v / len(df):.1%})", ha="center", va="bottom", fontsize=9.5)
-130      b.set(ylim=(0, (len(df) - n_risk) * 1.25), title="Class balance (649 students)"); b.grid(axis="x", visible=False)
-131      fig.tight_layout()
-132      return save(fig, "2_eda", "target_distribution")
+118  def target_distribution(d):
+119      df = d["df"]
+120      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.6), gridspec_kw={"width_ratios": [2.4, 1]})
+121      counts = df.G3.value_counts().sort_index()
+122      a.bar(counts.index, counts.values, color=[ORANGE if g < 10 else GREEN for g in counts.index], width=0.8)
+123      a.axvline(9.5, color=DARK, ls="--", lw=1); a.text(9.3, counts.max() * 0.95, "pass mark (10)", ha="right", fontsize=8.5)
+124      a.annotate(f"{(df.G3 == 0).sum()} students with G3 = 0\n(all with 0 absences)", xy=(0, (df.G3 == 0).sum()),
+125                 xytext=(1.5, counts.max() * 0.55), arrowprops={"arrowstyle": "->", "color": DARK}, fontsize=8.5)
+126      a.set(xlabel="final grade G3 (0–20)", ylabel="students", title="Final grades: orange = AT RISK (G3 < 10)")
+127      n_risk = int(df.at_risk.sum())
+128      bars = b.bar(["PASS", "AT RISK"], [len(df) - n_risk, n_risk], color=[GREEN, ORANGE], width=0.6)
+129      for bar, v in zip(bars, [len(df) - n_risk, n_risk]):
+130          b.text(bar.get_x() + bar.get_width() / 2, v, f"{v}\n({v / len(df):.1%})", ha="center", va="bottom", fontsize=9.5)
+131      b.set(ylim=(0, (len(df) - n_risk) * 1.25), title="Class balance (649 students)"); b.grid(axis="x", visible=False)
+132      fig.tight_layout()
+133      return save(fig, "2_eda", "target_distribution")
 ```
 
-**Lines 135–147.** 2_eda: G2 against G3 for every student (with a little random jitter so identical points are visible).
+**Lines 136–148.** 2_eda: G2 against G3 for every student (with a little random jitter so identical points are visible).
 
 ```python
-135  def g2_vs_g3(d):
-136      df = d["df"]
-137      rng = np.random.default_rng(0)
-138      jitter = lambda s: s + rng.uniform(-0.25, 0.25, len(s))
-139      fig, ax = plt.subplots(figsize=(5.6, 5))
-140      for label, colour, mask in [("PASS", GREEN, df.at_risk == 0), ("AT RISK", ORANGE, df.at_risk == 1)]:
-141          ax.scatter(jitter(df.G2[mask]), jitter(df.G3[mask]), s=12, alpha=0.55, color=colour, label=label, lw=0)
-142      ax.axvline(9.5, color=DARK, ls="--", lw=0.8); ax.axhline(9.5, color=DARK, ls="--", lw=0.8)
-143      ax.set(xlabel="G2 (2nd-period grade)", ylabel="G3 (final grade)",
-144             title=f"G2 almost decides G3 (correlation {df.G2.corr(df.G3):.2f})")
-145      ax.legend(loc="upper left")
-146      fig.tight_layout()
-147      return save(fig, "2_eda", "g2_vs_g3")
+136  def g2_vs_g3(d):
+137      df = d["df"]
+138      rng = np.random.default_rng(0)
+139      jitter = lambda s: s + rng.uniform(-0.25, 0.25, len(s))
+140      fig, ax = plt.subplots(figsize=(5.6, 5))
+141      for label, colour, mask in [("PASS", GREEN, df.at_risk == 0), ("AT RISK", ORANGE, df.at_risk == 1)]:
+142          ax.scatter(jitter(df.G2[mask]), jitter(df.G3[mask]), s=12, alpha=0.55, color=colour, label=label, lw=0)
+143      ax.axvline(9.5, color=DARK, ls="--", lw=0.8); ax.axhline(9.5, color=DARK, ls="--", lw=0.8)
+144      ax.set(xlabel="G2 (2nd-period grade)", ylabel="G3 (final grade)",
+145             title=f"G2 almost decides G3 (correlation {df.G2.corr(df.G3):.2f})")
+146      ax.legend(loc="upper left")
+147      fig.tight_layout()
+148      return save(fig, "2_eda", "g2_vs_g3")
 ```
 
-**Lines 150–165.** 2_eda: correlations between the number columns on the training students; only the lower triangle, values of 0.3 or more written in.
+**Lines 151–166.** 2_eda: correlations between the number columns on the training students; only the lower triangle, values of 0.3 or more written in.
 
 ```python
-150  def correlation_heatmap(d):
-151      train = d["train"]
-152      corr = train[NUMERIC + ["G3"]].corr()
-153      mask = np.triu(np.ones_like(corr, dtype=bool))
-154      fig, ax = plt.subplots(figsize=(8, 6.8))
-155      im = ax.imshow(np.where(mask, np.nan, corr), cmap="RdBu_r", vmin=-1, vmax=1)
-156      ax.set_xticks(range(len(corr)), corr.columns, rotation=90); ax.set_yticks(range(len(corr)), corr.columns)
-157      for i in range(len(corr)):
-158          for j in range(i):
-159              v = corr.iloc[i, j]
-160              if abs(v) >= 0.3:
-161                  ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color="white" if abs(v) > 0.6 else DARK)
-162      ax.grid(False); fig.colorbar(im, shrink=0.75, label="correlation")
-163      ax.set_title("Correlations between number columns (training students; |r| ≥ 0.3 labelled)")
-164      fig.tight_layout()
-165      return save(fig, "2_eda", "correlation_heatmap")
+151  def correlation_heatmap(d):
+152      train = d["train"]
+153      corr = train[NUMERIC + ["G3"]].corr()
+154      mask = np.triu(np.ones_like(corr, dtype=bool))
+155      fig, ax = plt.subplots(figsize=(8, 6.8))
+156      im = ax.imshow(np.where(mask, np.nan, corr), cmap="RdBu_r", vmin=-1, vmax=1)
+157      ax.set_xticks(range(len(corr)), corr.columns, rotation=90); ax.set_yticks(range(len(corr)), corr.columns)
+158      for i in range(len(corr)):
+159          for j in range(i):
+160              v = corr.iloc[i, j]
+161              if abs(v) >= 0.3:
+162                  ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color="white" if abs(v) > 0.6 else DARK)
+163      ax.grid(False); fig.colorbar(im, shrink=0.75, label="correlation")
+164      ax.set_title("Correlations between number columns (training students; |r| ≥ 0.3 labelled)")
+165      fig.tight_layout()
+166      return save(fig, "2_eda", "correlation_heatmap")
 ```
 
-**Lines 168–186.** 2_eda: fail rate for each value of six categories; the three the model uses in green.
+**Lines 169–187.** 2_eda: fail rate for each value of six categories; the three the model uses in green.
 
 ```python
-168  def risk_by_category(d):
-169      df = d["df"]
-170      rows = [("school", {"GP": "Gabriel Pereira", "MS": "Mousinho da Silveira"}), ("higher", {"yes": "wants higher ed.", "no": "no higher ed."}),
-171              ("failures", {0: "0 past failures", 1: "1 past failure", 2: "2", 3: "3"}), ("address", {"U": "urban", "R": "rural"}),
-172              ("internet", {"yes": "internet at home", "no": "no internet"}), ("sex", {"F": "female", "M": "male"})]
-173      labels, rates, groups = [], [], []
-174      for col, names in rows:
-175          for v, rate in df.groupby(col).at_risk.mean().items():
-176              labels.append(f"{col}: {names.get(v, v)}"); rates.append(rate); groups.append(col)
-177      fig, ax = plt.subplots(figsize=(7.5, 5.2))
-178      used = {"school", "higher", "failures"}
-179      ax.barh(labels[::-1], np.array(rates[::-1]) * 100, color=[GREEN if g in used else GREY for g in groups[::-1]])
-180      ax.axvline(df.at_risk.mean() * 100, color=ORANGE, ls="--", lw=1, label=f"overall {df.at_risk.mean():.1%}")
-181      for y, r in enumerate(rates[::-1]):
-182          ax.text(r * 100 + 0.8, y, f"{r:.0%}", va="center", fontsize=8.5)
-183      ax.set(xlabel="% of students who fail", title="Fail rate by group (green = inputs the model uses)")
-184      ax.legend(loc="lower right"); ax.grid(axis="y", visible=False)
-185      fig.tight_layout()
-186      return save(fig, "2_eda", "risk_by_category")
+169  def risk_by_category(d):
+170      df = d["df"]
+171      rows = [("school", {"GP": "Gabriel Pereira", "MS": "Mousinho da Silveira"}), ("higher", {"yes": "wants higher ed.", "no": "no higher ed."}),
+172              ("failures", {0: "0 past failures", 1: "1 past failure", 2: "2", 3: "3"}), ("address", {"U": "urban", "R": "rural"}),
+173              ("internet", {"yes": "internet at home", "no": "no internet"}), ("sex", {"F": "female", "M": "male"})]
+174      labels, rates, groups = [], [], []
+175      for col, names in rows:
+176          for v, rate in df.groupby(col).at_risk.mean().items():
+177              labels.append(f"{col}: {names.get(v, v)}"); rates.append(rate); groups.append(col)
+178      fig, ax = plt.subplots(figsize=(7.5, 5.2))
+179      used = {"school", "higher", "failures"}
+180      ax.barh(labels[::-1], np.array(rates[::-1]) * 100, color=[GREEN if g in used else GREY for g in groups[::-1]])
+181      ax.axvline(df.at_risk.mean() * 100, color=ORANGE, ls="--", lw=1, label=f"overall {df.at_risk.mean():.1%}")
+182      for y, r in enumerate(rates[::-1]):
+183          ax.text(r * 100 + 0.8, y, f"{r:.0%}", va="center", fontsize=8.5)
+184      ax.set(xlabel="% of students who fail", title="Fail rate by group (green = inputs the model uses)")
+185      ax.legend(loc="lower right"); ax.grid(axis="y", visible=False)
+186      fig.tight_layout()
+187      return save(fig, "2_eda", "risk_by_category")
 ```
 
-**Lines 189–207.** 2_eda: the absences histogram with the box-plot fence (Q3 + 1.5 × IQR), and the fail rate above vs below the fence.
+**Lines 190–208.** 2_eda: the absences histogram with the box-plot fence (Q3 + 1.5 × IQR), and the fail rate above vs below the fence.
 
 ```python
-189  def outliers(d):
-190      """Absences: long right tail (possible outliers). Checked, but these are real students, so nothing was removed."""
-191      df = d["df"]
-192      fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.2), gridspec_kw={"width_ratios": [1.6, 1]})
-193      a.hist(df.absences, bins=range(0, df.absences.max() + 2), color=GREY, edgecolor="white")
-194      q1, q3 = df.absences.quantile([0.25, 0.75]); fence = q3 + 1.5 * (q3 - q1)
-195      n_out = int((df.absences > fence).sum())
-196      a.axvline(fence, color=ORANGE, ls="--", lw=1, label=f"box-plot fence ({fence:.0f}): {n_out} students above")
-197      a.set(xlabel="absences", ylabel="students", title=f"Absences: long right tail (skew {df.absences.skew():.1f})"); a.legend()
-198      rates = df.groupby(df.absences > fence).at_risk.mean() * 100
-199      bars = b.bar([f"absences ≤ {fence:.0f}", f"absences > {fence:.0f}"], rates.values, color=[GREEN, ORANGE], width=0.6)
-200      for bar, v in zip(bars, rates.values):
-201          b.text(bar.get_x() + bar.get_width() / 2, v + 0.5, f"{v:.0f}%", ha="center", fontsize=9)
-202      b.set(ylabel="% who fail", title="High-absence students fail more: real signal, kept"); b.grid(axis="x", visible=False)
-203      fig.tight_layout()
-204      return save(fig, "2_eda", "outliers_absences")
-205  
+190  def outliers(d):
+191      """Absences: long right tail (possible outliers). Checked, but these are real students, so nothing was removed."""
+192      df = d["df"]
+193      fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.2), gridspec_kw={"width_ratios": [1.6, 1]})
+194      a.hist(df.absences, bins=range(0, df.absences.max() + 2), color=GREY, edgecolor="white")
+195      q1, q3 = df.absences.quantile([0.25, 0.75]); fence = q3 + 1.5 * (q3 - q1)
+196      n_out = int((df.absences > fence).sum())
+197      a.axvline(fence, color=ORANGE, ls="--", lw=1, label=f"box-plot fence ({fence:.0f}): {n_out} students above")
+198      a.set(xlabel="absences", ylabel="students", title=f"Absences: long right tail (skew {df.absences.skew():.1f})"); a.legend()
+199      rates = df.groupby(df.absences > fence).at_risk.mean() * 100
+200      bars = b.bar([f"absences ≤ {fence:.0f}", f"absences > {fence:.0f}"], rates.values, color=[GREEN, ORANGE], width=0.6)
+201      for bar, v in zip(bars, rates.values):
+202          b.text(bar.get_x() + bar.get_width() / 2, v + 0.5, f"{v:.0f}%", ha="center", fontsize=9)
+203      b.set(ylabel="% who fail", title="High-absence students fail more: real signal, kept"); b.grid(axis="x", visible=False)
+204      fig.tight_layout()
+205      return save(fig, "2_eda", "outliers_absences")
 206  
-207  # ---------------------------------------------------------------------------------------------- 3. features
+207  
+208  # ---------------------------------------------------------------------------------------------- 3. features
 ```
 
-**Lines 208–218.** 3_features: the 15 highest information scores of the 45 columns; the 5 kept in green.
+**Lines 209–219.** 3_features: the 15 highest information scores of the 45 columns; the 5 kept in green.
 
 ```python
-208  def feature_scores(d):
-209      info = d["results"]["info_scores"]
-210      kept = d["results"]["kept_columns"]
-211      top = sorted(info.items(), key=lambda kv: kv[1])[-15:]
-212      fig, ax = plt.subplots(figsize=(7, 4.8))
-213      ax.barh([c for c, _ in top], [v for _, v in top], color=[GREEN if c in kept else GREY for c, _ in top])
-214      ax.set(xlabel="information score (mutual information with pass / at risk)",
-215             title="Top 15 of 45 columns by information score (green = the 5 kept)")
-216      ax.grid(axis="y", visible=False)
-217      fig.tight_layout()
-218      return save(fig, "3_features", "feature_scores")
+209  def feature_scores(d):
+210      info = d["results"]["info_scores"]
+211      kept = d["results"]["kept_columns"]
+212      top = sorted(info.items(), key=lambda kv: kv[1])[-15:]
+213      fig, ax = plt.subplots(figsize=(7, 4.8))
+214      ax.barh([c for c, _ in top], [v for _, v in top], color=[GREEN if c in kept else GREY for c, _ in top])
+215      ax.set(xlabel="information score (mutual information with pass / at risk)",
+216             title="Top 15 of 45 columns by information score (green = the 5 kept)")
+217      ax.grid(axis="y", visible=False)
+218      fig.tight_layout()
+219      return save(fig, "3_features", "feature_scores")
 ```
 
-**Lines 221–234.** 3_features: CV F1 for keeping 5, 10, 20 or all columns, with the starting and the final settings.
+**Lines 222–235.** 3_features: CV F1 for keeping 5, 10, 20 or all columns, with the starting and the final settings.
 
 ```python
-221  def feature_count(d):
-222      orig = d["results"]["experiments"]["features"]
-223      new = d["experiments_extra"]["features"]
-224      ks = ["5", "10", "20", "all"]
-225      x = np.arange(len(ks))
-226      fig, ax = plt.subplots(figsize=(7, 3.6))
-227      b1 = ax.bar(x - 0.2, [orig[k]["f1"] for k in ks], 0.38, color=GREY, label="starting settings (original search)")
-228      b2 = ax.bar(x + 0.2, [new[k]["mean"]["f1"] for k in ks], 0.38, color=GREEN, label="final settings (re-check)")
-229      bar_labels(ax, b1); bar_labels(ax, b2)
-230      ax.set(xticks=x, xticklabels=["5", "10", "20", "all 45"], ylim=(0, 1), xlabel="input columns kept",
-231             ylabel="cross-validation F1", title="More inputs do not help: 5 columns are best")
-232      ax.legend(loc="upper right"); ax.grid(axis="x", visible=False)
-233      fig.tight_layout()
-234      return save(fig, "3_features", "feature_count")
+222  def feature_count(d):
+223      orig = d["results"]["experiments"]["features"]
+224      new = d["experiments_extra"]["features"]
+225      ks = ["5", "10", "20", "all"]
+226      x = np.arange(len(ks))
+227      fig, ax = plt.subplots(figsize=(7, 3.6))
+228      b1 = ax.bar(x - 0.2, [orig[k]["f1"] for k in ks], 0.38, color=GREY, label="starting settings (original search)")
+229      b2 = ax.bar(x + 0.2, [new[k]["mean"]["f1"] for k in ks], 0.38, color=GREEN, label="final settings (re-check)")
+230      bar_labels(ax, b1); bar_labels(ax, b2)
+231      ax.set(xticks=x, xticklabels=["5", "10", "20", "all 45"], ylim=(0, 1), xlabel="input columns kept",
+232             ylabel="cross-validation F1", title="More inputs do not help: 5 columns are best")
+233      ax.legend(loc="upper right"); ax.grid(axis="x", visible=False)
+234      fig.tight_layout()
+235      return save(fig, "3_features", "feature_count")
 ```
 
-**Lines 237–249.** 3_features: CV F1 of the network with the 5 inputs vs every model without G1 and G2.
+**Lines 238–250.** 3_features: CV F1 of the network with the 5 inputs vs every model without G1 and G2.
 
 ```python
-237  def without_grades(d):
-238      ng = d["experiments_extra"]["no_grades"]
-239      rows = [("DNN with the 5 inputs (app)", d["experiments_extra"]["seeds"]["42"]["mean"]["f1"], GREEN)] + \
-240             [(n, r["mean"]["f1"], GREY) for n, r in ng.items() if n != "Always 'pass'"]
-241      fig, ax = plt.subplots(figsize=(8, 3.2))
-242      bars = ax.barh([r[0] for r in rows][::-1], [r[1] for r in rows][::-1], color=[r[2] for r in rows][::-1])
-243      for b in bars:
-244          ax.text(b.get_width() + 0.01, b.get_y() + b.get_height() / 2, f"{b.get_width():.3f}", va="center", fontsize=8.5)
-245      ax.set(xlim=(0, 1), xlabel="cross-validation F1 (finding at-risk students)",
-246             title="Without G1 and G2 no model can find the at-risk students")
-247      ax.grid(axis="y", visible=False)
-248      fig.tight_layout()
-249      return save(fig, "3_features", "without_grades")
+238  def without_grades(d):
+239      ng = d["experiments_extra"]["no_grades"]
+240      rows = [("DNN with the 5 inputs (app)", d["experiments_extra"]["seeds"]["42"]["mean"]["f1"], GREEN)] + \
+241             [(n, r["mean"]["f1"], GREY) for n, r in ng.items() if n != "Always 'pass'"]
+242      fig, ax = plt.subplots(figsize=(8, 3.2))
+243      bars = ax.barh([r[0] for r in rows][::-1], [r[1] for r in rows][::-1], color=[r[2] for r in rows][::-1])
+244      for b in bars:
+245          ax.text(b.get_width() + 0.01, b.get_y() + b.get_height() / 2, f"{b.get_width():.3f}", va="center", fontsize=8.5)
+246      ax.set(xlim=(0, 1), xlabel="cross-validation F1 (finding at-risk students)",
+247             title="Without G1 and G2 no model can find the at-risk students")
+248      ax.grid(axis="y", visible=False)
+249      fig.tight_layout()
+250      return save(fig, "3_features", "without_grades")
 ```
 
-**Lines 252–271.** 3_features: rural vs urban fail rate overall and inside each G2 band, with the likelihood-ratio p-value in the title.
+**Lines 253–272.** 3_features: rural vs urban fail rate overall and inside each G2 band, with the likelihood-ratio p-value in the title.
 
 ```python
-252  def address_check(d):
-253      t = d["eda_summary"]["address_same_G2"]
-254      order = ["(-1, 8]", "(8, 9]", "(9, 10]", "(10, 20]"]
-255      labels = ["G2 ≤ 8", "G2 = 9", "G2 = 10", "G2 ≥ 11"]
-256      raw = d["experiments_extra"]["address_tests"]["raw at-risk rate"]
-257      x = np.arange(len(order) + 1)
-258      rural = [raw["R"]] + [t["R"][k] for k in order]
-259      urban = [raw["U"]] + [t["U"][k] for k in order]
-260      fig, ax = plt.subplots(figsize=(8, 3.6))
-261      b1 = ax.bar(x - 0.2, np.array(rural) * 100, 0.38, color=ORANGE, label="rural")
-262      b2 = ax.bar(x + 0.2, np.array(urban) * 100, 0.38, color=BLUE, label="urban")
-263      for b in list(b1) + list(b2):
-264          ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1, f"{b.get_height():.0f}%", ha="center", fontsize=8)
-265      ax.axvline(0.5, color=DARK, lw=0.8, ls=":")
-266      p = d["experiments_extra"]["address_tests"]["G2 alone + address"]["p_value"]
-267      ax.set(xticks=x, xticklabels=["all students\n(raw)"] + labels, ylabel="% who fail", ylim=(0, 105),
-268             title=f"Address: big raw gap, but no gap among students with the same G2 (test p = {p:.2f})")
-269      ax.legend(); ax.grid(axis="x", visible=False)
-270      fig.tight_layout()
-271      return save(fig, "3_features", "address_check")
+253  def address_check(d):
+254      t = d["eda_summary"]["address_same_G2"]
+255      order = ["(-1, 8]", "(8, 9]", "(9, 10]", "(10, 20]"]
+256      labels = ["G2 ≤ 8", "G2 = 9", "G2 = 10", "G2 ≥ 11"]
+257      raw = d["experiments_extra"]["address_tests"]["raw at-risk rate"]
+258      x = np.arange(len(order) + 1)
+259      rural = [raw["R"]] + [t["R"][k] for k in order]
+260      urban = [raw["U"]] + [t["U"][k] for k in order]
+261      fig, ax = plt.subplots(figsize=(8, 3.6))
+262      b1 = ax.bar(x - 0.2, np.array(rural) * 100, 0.38, color=ORANGE, label="rural")
+263      b2 = ax.bar(x + 0.2, np.array(urban) * 100, 0.38, color=BLUE, label="urban")
+264      for b in list(b1) + list(b2):
+265          ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1, f"{b.get_height():.0f}%", ha="center", fontsize=8)
+266      ax.axvline(0.5, color=DARK, lw=0.8, ls=":")
+267      p = d["experiments_extra"]["address_tests"]["G2 alone + address"]["p_value"]
+268      ax.set(xticks=x, xticklabels=["all students\n(raw)"] + labels, ylabel="% who fail", ylim=(0, 105),
+269             title=f"Address: big raw gap, but no gap among students with the same G2 (test p = {p:.2f})")
+270      ax.legend(); ax.grid(axis="x", visible=False)
+271      fig.tight_layout()
+272      return save(fig, "3_features", "address_check")
 ```
 
-**Lines 274–290.** 3_features: drop in test accuracy and ROC-AUC when each input is shuffled.
+**Lines 275–291.** 3_features: drop in test accuracy and ROC-AUC when each input is shuffled.
 
 ```python
-274  def permutation_importance(d):
-275      imp = d["experiments_extra"]["permutation_importance"]
-276      names = list(imp)
-277      fig, axes = plt.subplots(1, 2, figsize=(10, 3), sharey=True)
-278      for ax, key, title in [(axes[0], "accuracy_drop", "drop in test accuracy"), (axes[1], "auc_drop", "drop in test ROC-AUC")]:
-279          vals = [imp[n][key] for n in names]
-280          ax.barh(names[::-1], vals[::-1], color=[GREEN if v > 0.02 else GREY for v in vals[::-1]])
-281          for y, v in enumerate(vals[::-1]):
-282              ax.text(max(v, 0) + 0.003, y, f"{v:.3f}", va="center", fontsize=8.5)
-283          ax.set(xlabel=title); ax.grid(axis="y", visible=False)
-284      fig.suptitle("What the app model relies on: shuffle one input on the test students (50 times)", x=0.01,
-285                   ha="left", fontweight="bold", fontsize=12)
-286      fig.tight_layout()
-287      return save(fig, "3_features", "permutation_importance")
-288  
+275  def permutation_importance(d):
+276      imp = d["experiments_extra"]["permutation_importance"]
+277      names = list(imp)
+278      fig, axes = plt.subplots(1, 2, figsize=(10, 3), sharey=True)
+279      for ax, key, title in [(axes[0], "accuracy_drop", "drop in test accuracy"), (axes[1], "auc_drop", "drop in test ROC-AUC")]:
+280          vals = [imp[n][key] for n in names]
+281          ax.barh(names[::-1], vals[::-1], color=[GREEN if v > 0.02 else GREY for v in vals[::-1]])
+282          for y, v in enumerate(vals[::-1]):
+283              ax.text(max(v, 0) + 0.003, y, f"{v:.3f}", va="center", fontsize=8.5)
+284          ax.set(xlabel=title); ax.grid(axis="y", visible=False)
+285      fig.suptitle("What the app model relies on: shuffle one input on the test students (50 times)", x=0.01,
+286                   ha="left", fontweight="bold", fontsize=12)
+287      fig.tight_layout()
+288      return save(fig, "3_features", "permutation_importance")
 289  
-290  # ---------------------------------------------------------------------------------------------- 4. model
+290  
+291  # ---------------------------------------------------------------------------------------------- 4. model
 ```
 
-**Lines 291–319.** 4_model: the network drawn neuron by neuron (5 → 16 → 8 → 1) with the parameter count of every layer.
+**Lines 292–320.** 4_model: the network drawn neuron by neuron (5 → 16 → 8 → 1) with the parameter count of every layer.
 
 ```python
-291  def architecture(d):
-292      layers = [("Input\n5 columns", 5, ["school_MS", "higher_yes", "failures", "G1", "G2"]),
-293                ("Hidden 1\n16 neurons, ReLU\ndropout 0.4", 16, None),
-294                ("Hidden 2\n8 neurons, ReLU\ndropout 0.4", 8, None), ("Output\n1 neuron\nsigmoid", 1, ["P(at risk)"])]
-295      params = ["", "5×16 + 16 = 96", "16×8 + 8 = 136", "8×1 + 1 = 9"]
-296      fig, ax = plt.subplots(figsize=(12, 6))
-297      xs = [0, 3.6, 7.2, 10.8]
-298      pos = []
-299      for x, (name, n, labels) in zip(xs, layers):
-300          ys = np.linspace(-(n - 1) / 2, (n - 1) / 2, n) * (0.55 if n > 8 else 0.9)
-301          pos.append([(x, y) for y in ys])
-302      for a, b in zip(pos[:-1], pos[1:]):
-303          for p1 in a:
-304              for p2 in b:
-305                  ax.plot([p1[0], p2[0]], [p1[1], p2[1]], color=LIGHT, lw=0.5, zorder=1)
-306      colours = [BLUE, GREEN, GREEN, ORANGE]
-307      for (name, n, labels), layer_pos, colour, x, prm in zip(layers, pos, colours, xs, params):
-308          for i, (px, py) in enumerate(layer_pos):
-309              ax.add_patch(Circle((px, py), 0.2, color=colour, zorder=3))
-310              if labels:
-311                  ax.text(px - 0.35 if x == 0 else px + 0.35, py, labels[i], ha="right" if x == 0 else "left", va="center", fontsize=9)
-312          ax.text(x, 4.9, name, ha="center", va="bottom", fontsize=9.5, fontweight="bold", linespacing=1.3)
-313          if prm:
-314              ax.text(x - 1.8, -5.0, prm, ha="center", fontsize=9, color="#52525b")
-315      ax.text(5.4, -5.9, "Total trainable parameters: 96 + 136 + 9 = 241", ha="center", fontsize=10.5, fontweight="bold")
-316      ax.set(xlim=(-2.4, 13.2), ylim=(-6.4, 7.2)); ax.axis("off"); ax.set_aspect("equal")
-317      ax.set_title("The network: 5 → 16 → 8 → 1 (Keras Sequential)")
-318      fig.tight_layout()
-319      return save(fig, "4_model", "architecture")
+292  def architecture(d):
+293      layers = [("Input\n5 columns", 5, ["school_MS", "higher_yes", "failures", "G1", "G2"]),
+294                ("Hidden 1\n16 neurons, ReLU\ndropout 0.4", 16, None),
+295                ("Hidden 2\n8 neurons, ReLU\ndropout 0.4", 8, None), ("Output\n1 neuron\nsigmoid", 1, ["P(at risk)"])]
+296      params = ["", "5×16 + 16 = 96", "16×8 + 8 = 136", "8×1 + 1 = 9"]
+297      fig, ax = plt.subplots(figsize=(12, 6))
+298      xs = [0, 3.6, 7.2, 10.8]
+299      pos = []
+300      for x, (name, n, labels) in zip(xs, layers):
+301          ys = np.linspace(-(n - 1) / 2, (n - 1) / 2, n) * (0.55 if n > 8 else 0.9)
+302          pos.append([(x, y) for y in ys])
+303      for a, b in zip(pos[:-1], pos[1:]):
+304          for p1 in a:
+305              for p2 in b:
+306                  ax.plot([p1[0], p2[0]], [p1[1], p2[1]], color=LIGHT, lw=0.5, zorder=1)
+307      colours = [BLUE, GREEN, GREEN, ORANGE]
+308      for (name, n, labels), layer_pos, colour, x, prm in zip(layers, pos, colours, xs, params):
+309          for i, (px, py) in enumerate(layer_pos):
+310              ax.add_patch(Circle((px, py), 0.2, color=colour, zorder=3))
+311              if labels:
+312                  ax.text(px - 0.35 if x == 0 else px + 0.35, py, labels[i], ha="right" if x == 0 else "left", va="center", fontsize=9)
+313          ax.text(x, 4.9, name, ha="center", va="bottom", fontsize=9.5, fontweight="bold", linespacing=1.3)
+314          if prm:
+315              ax.text(x - 1.8, -5.0, prm, ha="center", fontsize=9, color="#52525b")
+316      ax.text(5.4, -5.9, "Total trainable parameters: 96 + 136 + 9 = 241", ha="center", fontsize=10.5, fontweight="bold")
+317      ax.set(xlim=(-2.4, 13.2), ylim=(-6.4, 7.2)); ax.axis("off"); ax.set_aspect("equal")
+318      ax.set_title("The network: 5 → 16 → 8 → 1 (Keras Sequential)")
+319      fig.tight_layout()
+320      return save(fig, "4_model", "architecture")
 ```
 
-**Lines 322–342.** 4_model: training and validation loss and accuracy per epoch from `training_history.json`, best epoch marked.
+**Lines 323–343.** 4_model: training and validation loss and accuracy per epoch from `training_history.json`, best epoch marked.
 
 ```python
-322  def learning_curve(d):
-323      h = d["training_history"]
-324      best = int(np.argmin(h["val_loss"])) + 1
-325      epochs = np.arange(1, len(h["loss"]) + 1)
-326      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.6))
-327      a.plot(epochs, h["loss"], color=GREY, label="training loss (dropout on)")
-328      a.plot(epochs, h["val_loss"], color=GREEN, lw=2, label="validation loss")
-329      b.plot(epochs, h["accuracy"], color=GREY, label="training accuracy")
-330      b.plot(epochs, h["val_accuracy"], color=GREEN, lw=2, label="validation accuracy")
-331      for ax in (a, b):
-332          ax.axvline(best, color=DARK, ls="--", lw=1)
-333          ax.text(best - 0.8, 0.5, f"best epoch {best}\n(weights kept)", transform=ax.get_xaxis_transform(),
-334                  ha="right", va="center", fontsize=8.5)
-335          ax.set(xlabel="epoch"); ax.legend(loc="upper right" if ax is a else "lower right")
-336      a.set(ylabel="binary cross-entropy", title=f"Loss: trained {len(epochs)} epochs, early stopping kept epoch {best}")
-337      b.set(ylabel="accuracy", title="Accuracy during training")
-338      fig.tight_layout()
-339      return save(fig, "4_model", "learning_curve")
-340  
+323  def learning_curve(d):
+324      h = d["training_history"]
+325      best = int(np.argmin(h["val_loss"])) + 1
+326      epochs = np.arange(1, len(h["loss"]) + 1)
+327      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.6))
+328      a.plot(epochs, h["loss"], color=GREY, label="training loss (dropout on)")
+329      a.plot(epochs, h["val_loss"], color=GREEN, lw=2, label="validation loss")
+330      b.plot(epochs, h["accuracy"], color=GREY, label="training accuracy")
+331      b.plot(epochs, h["val_accuracy"], color=GREEN, lw=2, label="validation accuracy")
+332      for ax in (a, b):
+333          ax.axvline(best, color=DARK, ls="--", lw=1)
+334          ax.text(best - 0.8, 0.5, f"best epoch {best}\n(weights kept)", transform=ax.get_xaxis_transform(),
+335                  ha="right", va="center", fontsize=8.5)
+336          ax.set(xlabel="epoch"); ax.legend(loc="upper right" if ax is a else "lower right")
+337      a.set(ylabel="binary cross-entropy", title=f"Loss: trained {len(epochs)} epochs, early stopping kept epoch {best}")
+338      b.set(ylabel="accuracy", title="Accuracy during training")
+339      fig.tight_layout()
+340      return save(fig, "4_model", "learning_curve")
 341  
-342  # ---------------------------------------------------------------------------------------------- 5. experiments
+342  
+343  # ---------------------------------------------------------------------------------------------- 5. experiments
 ```
 
-**Lines 343–354.** 5_experiments: the 8 grid-search combinations ranked by CV F1.
+**Lines 344–355.** 5_experiments: the 8 grid-search combinations ranked by CV F1.
 
 ```python
-343  def grid_search(d):
-344      g = d["results"]["experiments"]["grid"]
-345      items = sorted(g.items(), key=lambda kv: kv[1]["f1"])
-346      fig, ax = plt.subplots(figsize=(8, 3.8))
-347      best = max(g, key=lambda k: g[k]["f1"])
-348      bars = ax.barh([k for k, _ in items], [v["f1"] for _, v in items], color=[GREEN if k == best else GREY for k, _ in items])
-349      for b in bars:
-350          ax.text(b.get_width() + 0.005, b.get_y() + b.get_height() / 2, f"{b.get_width():.3f}", va="center", fontsize=8.5)
-351      ax.set(xlim=(0.6, 0.8), xlabel="cross-validation F1", title="Grid search: 2 layer sizes × 2 dropouts × 2 learning rates")
-352      ax.grid(axis="y", visible=False)
-353      fig.tight_layout()
-354      return save(fig, "5_experiments", "grid_search")
+344  def grid_search(d):
+345      g = d["results"]["experiments"]["grid"]
+346      items = sorted(g.items(), key=lambda kv: kv[1]["f1"])
+347      fig, ax = plt.subplots(figsize=(8, 3.8))
+348      best = max(g, key=lambda k: g[k]["f1"])
+349      bars = ax.barh([k for k, _ in items], [v["f1"] for _, v in items], color=[GREEN if k == best else GREY for k, _ in items])
+350      for b in bars:
+351          ax.text(b.get_width() + 0.005, b.get_y() + b.get_height() / 2, f"{b.get_width():.3f}", va="center", fontsize=8.5)
+352      ax.set(xlim=(0.6, 0.8), xlabel="cross-validation F1", title="Grid search: 2 layer sizes × 2 dropouts × 2 learning rates")
+353      ax.grid(axis="y", visible=False)
+354      fig.tight_layout()
+355      return save(fig, "5_experiments", "grid_search")
 ```
 
-**Lines 357–377.** 5_experiments: activation, optimizer, dropout and hidden layers re-tested; the grey band is the seed-to-seed range.
+**Lines 358–378.** 5_experiments: activation, optimizer, dropout and hidden layers re-tested; the grey band is the seed-to-seed range.
 
 ```python
-357  def design_checks(d):
-358      e = d["experiments_extra"]
-359      seeds = [r["mean"]["f1"] for r in e["seeds"].values()]
-360      lo, hi = min(seeds), max(seeds)
-361      panels = [("activation", "Activation", "relu", {"relu": "ReLU", "tanh": "tanh", "sigmoid": "sigmoid"}),
-362                ("optimizer", "Optimizer", "adam", {"adam": "Adam", "sgd": "SGD", "sgd_momentum": "SGD+mom.", "rmsprop": "RMSprop"}),
-363                ("dropout", "Dropout rate", "0.4", {}),
-364                ("hidden", "Hidden layers", "16-8", {})]
-365      fig, axes = plt.subplots(1, 4, figsize=(15, 3.6), sharey=True)
-366      for ax, (key, title, chosen, names) in zip(axes, panels):
-367          keys = sorted(e[key], key=lambda k: float(k) if key == "dropout" else 0) if key == "dropout" else list(e[key])
-368          vals = [e[key][k]["mean"]["f1"] for k in keys]
-369          ax.axhspan(lo, hi, color=LIGHT, alpha=0.9, zorder=0, label="seed-to-seed range")
-370          bars = ax.bar([names.get(k, k) for k in keys], vals, color=[GREEN if k == chosen else GREY for k in keys], width=0.65)
-371          bar_labels(ax, bars)
-372          ax.set(title=title, ylim=(0.5, 0.85)); ax.tick_params(axis="x", rotation=20); ax.grid(axis="x", visible=False)
-373      axes[0].set_ylabel("cross-validation F1")
-374      fig.suptitle("Each choice re-tested (green = the app's). The grey band = what changing only the random seed does.",
-375                   x=0.01, ha="left", fontweight="bold", fontsize=12)
-376      fig.tight_layout()
-377      return save(fig, "5_experiments", "design_checks")
+358  def design_checks(d):
+359      e = d["experiments_extra"]
+360      seeds = [r["mean"]["f1"] for r in e["seeds"].values()]
+361      lo, hi = min(seeds), max(seeds)
+362      panels = [("activation", "Activation", "relu", {"relu": "ReLU", "tanh": "tanh", "sigmoid": "sigmoid"}),
+363                ("optimizer", "Optimizer", "adam", {"adam": "Adam", "sgd": "SGD", "sgd_momentum": "SGD+mom.", "rmsprop": "RMSprop"}),
+364                ("dropout", "Dropout rate", "0.4", {}),
+365                ("hidden", "Hidden layers", "16-8", {})]
+366      fig, axes = plt.subplots(1, 4, figsize=(15, 3.6), sharey=True)
+367      for ax, (key, title, chosen, names) in zip(axes, panels):
+368          keys = sorted(e[key], key=lambda k: float(k) if key == "dropout" else 0) if key == "dropout" else list(e[key])
+369          vals = [e[key][k]["mean"]["f1"] for k in keys]
+370          ax.axhspan(lo, hi, color=LIGHT, alpha=0.9, zorder=0, label="seed-to-seed range")
+371          bars = ax.bar([names.get(k, k) for k in keys], vals, color=[GREEN if k == chosen else GREY for k in keys], width=0.65)
+372          bar_labels(ax, bars)
+373          ax.set(title=title, ylim=(0.5, 0.85)); ax.tick_params(axis="x", rotation=20); ax.grid(axis="x", visible=False)
+374      axes[0].set_ylabel("cross-validation F1")
+375      fig.suptitle("Each choice re-tested (green = the app's). The grey band = what changing only the random seed does.",
+376                   x=0.01, ha="left", fontweight="bold", fontsize=12)
+377      fig.tight_layout()
+378      return save(fig, "5_experiments", "design_checks")
 ```
 
-**Lines 380–399.** 5_experiments: CV F1 for 5 seeds, and test accuracy of the final network retrained with 10 seeds vs the app model.
+**Lines 381–400.** 5_experiments: CV F1 for 5 seeds, and test accuracy of the final network retrained with 10 seeds vs the app model.
 
 ```python
-380  def seed_variation(d):
-381      e = d["experiments_extra"]
-382      cv = {k: v["mean"]["f1"] for k, v in e["seeds"].items()}
-383      test = [(r["seed"], r["accuracy"]) for r in e["final_seeds"]]
-384      app = d["results"]["models"]["DNN (neural network)"]["test"]["accuracy"]
-385      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.4))
-386      bars = a.bar([f"seed {k}" for k in cv], list(cv.values()), color=[GREEN if k == "42" else GREY for k in cv], width=0.6)
-387      bar_labels(a, bars)
-388      a.axhline(np.mean(list(cv.values())), color=DARK, ls="--", lw=1, label=f"average {np.mean(list(cv.values())):.3f}")
-389      a.set(ylim=(0.5, 0.85), ylabel="cross-validation F1", title="Same settings, different seed (CV)"); a.legend(); a.grid(axis="x", visible=False)
-390      b.scatter([s for s, _ in test], [v for _, v in test], color=GREY, s=45, zorder=3, label="retrained, seeds 0–9")
-391      b.axhline(app, color=GREEN, lw=2, label=f"app model (seed 42): {app:.3f}")
-392      b.axhline(np.mean([v for _, v in test]), color=DARK, ls="--", lw=1, label=f"average {np.mean([v for _, v in test]):.3f}")
-393      b.set(ylim=(0.88, 0.95), xlabel="seed", ylabel="test accuracy", xticks=range(10),
-394            title="Final model retrained with 10 seeds (test set)"); b.legend(loc="lower right", fontsize=8)
-395      fig.tight_layout()
-396      return save(fig, "5_experiments", "seed_variation")
-397  
+381  def seed_variation(d):
+382      e = d["experiments_extra"]
+383      cv = {k: v["mean"]["f1"] for k, v in e["seeds"].items()}
+384      test = [(r["seed"], r["accuracy"]) for r in e["final_seeds"]]
+385      app = d["results"]["models"]["DNN (neural network)"]["test"]["accuracy"]
+386      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.4))
+387      bars = a.bar([f"seed {k}" for k in cv], list(cv.values()), color=[GREEN if k == "42" else GREY for k in cv], width=0.6)
+388      bar_labels(a, bars)
+389      a.axhline(np.mean(list(cv.values())), color=DARK, ls="--", lw=1, label=f"average {np.mean(list(cv.values())):.3f}")
+390      a.set(ylim=(0.5, 0.85), ylabel="cross-validation F1", title="Same settings, different seed (CV)"); a.legend(); a.grid(axis="x", visible=False)
+391      b.scatter([s for s, _ in test], [v for _, v in test], color=GREY, s=45, zorder=3, label="retrained, seeds 0–9")
+392      b.axhline(app, color=GREEN, lw=2, label=f"app model (seed 42): {app:.3f}")
+393      b.axhline(np.mean([v for _, v in test]), color=DARK, ls="--", lw=1, label=f"average {np.mean([v for _, v in test]):.3f}")
+394      b.set(ylim=(0.88, 0.95), xlabel="seed", ylabel="test accuracy", xticks=range(10),
+395            title="Final model retrained with 10 seeds (test set)"); b.legend(loc="lower right", fontsize=8)
+396      fig.tight_layout()
+397      return save(fig, "5_experiments", "seed_variation")
 398  
-399  # ---------------------------------------------------------------------------------------------- 6. evaluation
+399  
+400  # ---------------------------------------------------------------------------------------------- 6. evaluation
 ```
 
-**Lines 400–414.** 6_evaluation: the confusion matrix with each box explained in words.
+**Lines 401–415.** 6_evaluation: the confusion matrix with each box explained in words.
 
 ```python
-400  def confusion(d):
-401      (tn, fp), (fn, tp) = d["results"]["confusion_matrix"]
-402      m = np.array([[tn, fp], [fn, tp]])
-403      fig, ax = plt.subplots(figsize=(5, 4.4))
-404      ax.imshow([[0.9, 0.35], [0.35, 0.9]], cmap="Greens", vmin=0, vmax=1)
-405      text = [[f"{tn}\ncorrect PASS", f"{fp}\nfalse alarms"], [f"{fn}\nmissed", f"{tp}\ncaught AT RISK"]]
-406      for i in range(2):
-407          for j in range(2):
-408              ax.text(j, i, text[i][j], ha="center", va="center", fontsize=12, fontweight="bold",
-409                      color="white" if i == j else DARK)
-410      ax.set(xticks=[0, 1], yticks=[0, 1], xticklabels=["PASS", "AT RISK"], yticklabels=["PASS (110)", "AT RISK (20)"],
-411             xlabel="predicted", ylabel="actual"); ax.grid(False)
-412      ax.set_title(f"App model on 130 test students: {tn + tp} correct ({(tn + tp) / m.sum():.1%})")
-413      fig.tight_layout()
-414      return save(fig, "6_evaluation", "confusion_matrix")
+401  def confusion(d):
+402      (tn, fp), (fn, tp) = d["results"]["confusion_matrix"]
+403      m = np.array([[tn, fp], [fn, tp]])
+404      fig, ax = plt.subplots(figsize=(5, 4.4))
+405      ax.imshow([[0.9, 0.35], [0.35, 0.9]], cmap="Greens", vmin=0, vmax=1)
+406      text = [[f"{tn}\ncorrect PASS", f"{fp}\nfalse alarms"], [f"{fn}\nmissed", f"{tp}\ncaught AT RISK"]]
+407      for i in range(2):
+408          for j in range(2):
+409              ax.text(j, i, text[i][j], ha="center", va="center", fontsize=12, fontweight="bold",
+410                      color="white" if i == j else DARK)
+411      ax.set(xticks=[0, 1], yticks=[0, 1], xticklabels=["PASS", "AT RISK"], yticklabels=["PASS (110)", "AT RISK (20)"],
+412             xlabel="predicted", ylabel="actual"); ax.grid(False)
+413      ax.set_title(f"App model on 130 test students: {tn + tp} correct ({(tn + tp) / m.sum():.1%})")
+414      fig.tight_layout()
+415      return save(fig, "6_evaluation", "confusion_matrix")
 ```
 
-**Lines 417–429.** 6_evaluation: the six test metrics as bars, with the always-pass accuracy as a dashed line.
+**Lines 418–430.** 6_evaluation: the six test metrics as bars, with the always-pass accuracy as a dashed line.
 
 ```python
-417  def metrics(d):
-418      t = d["experiments_extra"]["final_test"]["DNN (saved app model)"]
-419      names = ["accuracy", "precision", "recall", "f1", "macro_f1", "roc_auc"]
-420      labels = ["Accuracy", "Precision", "Recall", "F1", "Macro-F1", "ROC-AUC"]
-421      fig, ax = plt.subplots(figsize=(8, 3.4))
-422      bars = ax.bar(labels, [t[n] for n in names], color=GREEN, width=0.6)
-423      bar_labels(ax, bars)
-424      base = d["experiments_extra"]["final_test"]["Always 'pass'"]["accuracy"]
-425      ax.axhline(base, color=ORANGE, ls="--", lw=1, label=f"always 'pass' accuracy {base:.3f}")
-426      ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1))
-427      ax.set(ylim=(0, 1.08), title="App model on the 130 test students"); ax.grid(axis="x", visible=False)
-428      fig.tight_layout()
-429      return save(fig, "6_evaluation", "metrics")
+418  def metrics(d):
+419      t = d["experiments_extra"]["final_test"]["DNN (saved app model)"]
+420      names = ["accuracy", "precision", "recall", "f1", "macro_f1", "roc_auc"]
+421      labels = ["Accuracy", "Precision", "Recall", "F1", "Macro-F1", "ROC-AUC"]
+422      fig, ax = plt.subplots(figsize=(8, 3.4))
+423      bars = ax.bar(labels, [t[n] for n in names], color=GREEN, width=0.6)
+424      bar_labels(ax, bars)
+425      base = d["experiments_extra"]["final_test"]["Always 'pass'"]["accuracy"]
+426      ax.axhline(base, color=ORANGE, ls="--", lw=1, label=f"always 'pass' accuracy {base:.3f}")
+427      ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1))
+428      ax.set(ylim=(0, 1.08), title="App model on the 130 test students"); ax.grid(axis="x", visible=False)
+429      fig.tight_layout()
+430      return save(fig, "6_evaluation", "metrics")
 ```
 
-**Lines 432–450.** 6_evaluation: the predicted chance of failing for the 130 test students, coloured by what really happened; shows that most mistakes are near 0.5.
+**Lines 433–451.** 6_evaluation: the predicted chance of failing for the 130 test students, coloured by what really happened; shows that most mistakes are near 0.5.
 
 ```python
-432  def probability_distribution(d):
-433      y, p = d["test"].at_risk.to_numpy(), d["p_dnn"]
-434      wrong = (p >= 0.5) != (y == 1)
-435      near = int((wrong & (p > 0.35) & (p < 0.7)).sum())
-436      fig, ax = plt.subplots(figsize=(8, 3.6))
-437      ax.axvspan(0.35, 0.65, color=LIGHT, zorder=0, label="'uncertain' band in the app (0.35–0.65)")
-438      counts, _, _ = ax.hist([p[y == 0], p[y == 1]], bins=np.linspace(0, 1, 21), stacked=True, color=[GREEN, ORANGE],
-439                             label=[f"actually PASS ({(y == 0).sum()})", f"actually AT RISK ({(y == 1).sum()})"], edgecolor="white")
-440      top = 25
-441      ax.set_ylim(0, top)
-442      n_pass, n_risk = int(counts[0][0]), int(counts[-1][0] - counts[0][0])
-443      ax.text(0.06, top * 0.93, f"← {n_pass + n_risk} students in this bar: {n_pass} pass,\n   {n_risk} at risk (axis cut at {top})",
-444              fontsize=8.5, va="top")
-445      ax.axvline(0.5, color=DARK, ls="--", lw=1)
-446      ax.set(xlabel="predicted chance of failing (app model)", ylabel="test students",
-447             title=f"{near} of {int(wrong.sum())} mistakes lie close to the 0.5 threshold; 2 misses were confident")
-448      ax.legend(loc="upper right")
-449      fig.tight_layout()
-450      return save(fig, "6_evaluation", "probability_distribution")
+433  def probability_distribution(d):
+434      y, p = d["test"].at_risk.to_numpy(), d["p_dnn"]
+435      wrong = (p >= 0.5) != (y == 1)
+436      near = int((wrong & (p > 0.35) & (p < 0.7)).sum())
+437      fig, ax = plt.subplots(figsize=(8, 3.6))
+438      ax.axvspan(0.35, 0.65, color=LIGHT, zorder=0, label="'uncertain' band in the app (0.35–0.65)")
+439      counts, _, _ = ax.hist([p[y == 0], p[y == 1]], bins=np.linspace(0, 1, 21), stacked=True, color=[GREEN, ORANGE],
+440                             label=[f"actually PASS ({(y == 0).sum()})", f"actually AT RISK ({(y == 1).sum()})"], edgecolor="white")
+441      top = 25
+442      ax.set_ylim(0, top)
+443      n_pass, n_risk = int(counts[0][0]), int(counts[-1][0] - counts[0][0])
+444      ax.text(0.06, top * 0.93, f"← {n_pass + n_risk} students in this bar: {n_pass} pass,\n   {n_risk} at risk (axis cut at {top})",
+445              fontsize=8.5, va="top")
+446      ax.axvline(0.5, color=DARK, ls="--", lw=1)
+447      ax.set(xlabel="predicted chance of failing (app model)", ylabel="test students",
+448             title=f"{near} of {int(wrong.sum())} mistakes lie close to the 0.5 threshold; 2 misses were confident")
+449      ax.legend(loc="upper right")
+450      fig.tight_layout()
+451      return save(fig, "6_evaluation", "probability_distribution")
 ```
 
-**Lines 453–479.** 6_evaluation: ROC curves of the app model, the rule and the four traditional models. The traditional models are re-fitted exactly as in `src/experiments.py`, and each test accuracy is checked against the saved result.
+**Line 454.** Where the traditional models' test probabilities are saved.
 
 ```python
-453  def roc_curves(d):
-454      """ROC of the app model and the traditional models on the test students (models refitted exactly as in
-455      src/experiments.py; their test scores are checked against results/experiments_extra.json)."""
-456      from src.experiments import rule_score, traditional
-457      from sklearn.metrics import accuracy_score, roc_auc_score
-458      train, test = d["train"], d["test"]
-459      y = test.at_risk.to_numpy()
-460      saved = d["experiments_extra"]["final_test"]
-461      curves = {"DNN (app model)": d["p_dnn"], "Rule: G2 < 10": rule_score(test.G2)}
-462      for name, search in traditional(d["results"]["k"]).items():
-463          with warnings.catch_warnings():  # scikit-learn 1.9 FutureWarning about SVC(probability=True); result unchanged
-464              warnings.simplefilter("ignore", FutureWarning)
-465              p = search.fit(train, train.at_risk).predict_proba(test)[:, 1]
-466          assert abs(accuracy_score(y, p >= 0.5) - saved[name]["accuracy"]) < 1e-9, f"{name} differs from saved result"
-467          curves[name] = p
-468      fig, ax = plt.subplots(figsize=(5.8, 5.2))
-469      colours = {"DNN (app model)": GREEN, "Rule: G2 < 10": ORANGE}
-470      for name, p in curves.items():
-471          fpr, tpr, _ = roc_curve(y, p)
-472          ax.plot(fpr, tpr, lw=2.4 if name.startswith("DNN") else 1.2, color=colours.get(name),
-473                  label=f"{name} (AUC {roc_auc_score(y, p):.3f})", alpha=1 if name in colours else 0.8)
-474      ax.plot([0, 1], [0, 1], color=GREY, ls=":", lw=1)
-475      ax.set(xlabel="false-positive rate (passing students flagged)", ylabel="true-positive rate (at-risk students caught)",
-476             title="ROC curves on the 130 test students", xlim=(0, 1), ylim=(0, 1.02))
-477      ax.legend(loc="lower right", fontsize=8)
-478      fig.tight_layout()
-479      return save(fig, "6_evaluation", "roc_curves")
+454  PROBS = "results/test_probabilities.csv"
 ```
 
-**Lines 482–505.** 6_evaluation: CV F1 (mean ± fold spread) and test accuracy / F1 of every model.
+**Lines 457–476.** The four traditional models' chance of failing for each test student. Made once on the laptop by refitting them exactly as in `src/experiments.py`; each one's test accuracy and ROC-AUC must equal the saved result. Saved to a file, so other scikit-learn versions (Kaggle) read it instead of refitting (their random forest comes out slightly different).
 
 ```python
-482  def model_comparison(d):
-483      cv, test = d["experiments_extra"]["models_cv"], d["experiments_extra"]["final_test"]
-484      order = ["DNN (app settings)", "SVM (RBF kernel)", "Decision tree", "Logistic regression", "Random forest",
-485               "Rule: AT RISK if G2 < 10", "Always 'pass'"]
-486      test_name = {"DNN (app settings)": "DNN (saved app model)", "Rule: AT RISK if G2 < 10": "Rule: AT RISK if G2 < 10"}
-487      seeds = [r["mean"]["f1"] for r in d["experiments_extra"]["seeds"].values()]
-488      fig, (a, b) = plt.subplots(1, 2, figsize=(13, 3.8), sharey=True)
-489      for i, n in enumerate(order[::-1]):
-490          m, s = cv[n]["mean"]["f1"], cv[n]["std"]["f1"]
-491          colour = GREEN if n.startswith("DNN") else GREY
-492          a.errorbar(m, i, xerr=s, fmt="o", color=colour, ecolor=colour, capsize=3, ms=7)
-493          a.text(m + s + 0.015, i, f"{m:.3f}", va="center", fontsize=8.5)
-494          t = test[test_name.get(n, n)]
-495          b.scatter(t["accuracy"], i, marker="o", color=colour, s=50, zorder=3)
-496          b.scatter(t["f1"], i, marker="s", color=colour, s=40, zorder=3, alpha=0.6)
-497          b.text(max(t["accuracy"], t["f1"]) + 0.04, i, f"acc {t['accuracy']:.3f} · F1 {t['f1']:.3f}", va="center", fontsize=8.5)
-498      a.axvspan(min(seeds), max(seeds), color=LIGHT, zorder=0, label="DNN seed range")
-499      a.set(yticks=range(len(order)), yticklabels=[o.replace("DNN (app settings)", "DNN (app)") for o in order[::-1]],
-500            xlim=(-0.02, 1.08), xlabel="cross-validation F1 (mean ± spread over 5 folds)", title="Cross-validation")
-501      a.legend(loc="lower right"); b.set(xlim=(-0.02, 1.4), xlabel="test score (● accuracy, ■ F1)", title="130 test students")
-502      fig.suptitle("DNN vs traditional ML: statistically tied (McNemar p ≥ 0.34 on test)", x=0.01, ha="left",
-503                   fontweight="bold", fontsize=12)
-504      fig.tight_layout()
-505      return save(fig, "6_evaluation", "model_comparison")
+457  def test_probabilities(d):
+458      """Each traditional model's chance of failing for the 130 test students. Made once on the original laptop by
+459      refitting the models exactly as in src/experiments.py, checked against the saved accuracy and ROC-AUC, and saved,
+460      so other scikit-learn versions (e.g. Kaggle) draw the same curves without refitting."""
+461      if os.path.exists(PROBS):
+462          return pd.read_csv(PROBS, index_col=0)
+463      from src.experiments import traditional
+464      from sklearn.metrics import accuracy_score, roc_auc_score
+465      train, test, saved = d["train"], d["test"], d["experiments_extra"]["final_test"]
+466      y, probs = test.at_risk.to_numpy(), {}
+467      for name, search in traditional(d["results"]["k"]).items():
+468          with warnings.catch_warnings():  # scikit-learn 1.9 FutureWarning about SVC(probability=True); result unchanged
+469              warnings.simplefilter("ignore", FutureWarning)
+470              p = search.fit(train, train.at_risk).predict_proba(test)[:, 1]
+471          assert abs(accuracy_score(y, p >= 0.5) - saved[name]["accuracy"]) < 1e-9, f"{name} differs from saved result"
+472          assert abs(roc_auc_score(y, p) - saved[name]["roc_auc"]) < 1e-9, f"{name} ROC-AUC differs from saved result"
+473          probs[name] = p
+474      out = pd.DataFrame(probs, index=test.index)
+475      out.to_csv(PROBS)
+476      return out
 ```
 
-**Lines 508–510.** The list of all graphs, in the order of the notebook.
+**Lines 479–498.** 6_evaluation: ROC curves of the app model, the rule and the four traditional models (from the saved probabilities).
 
 ```python
-508  ALL = [dataset_comparison, rule_vs_model_by_subject, target_distribution, g2_vs_g3, correlation_heatmap, risk_by_category, outliers,
-509         feature_scores, feature_count, without_grades, address_check, permutation_importance, architecture, learning_curve,
-510         grid_search, design_checks, seed_variation, confusion, metrics, probability_distribution, roc_curves, model_comparison]
+479  def roc_curves(d):
+480      """ROC of the app model, the G2 rule and the traditional models on the test students."""
+481      from src.experiments import rule_score
+482      from sklearn.metrics import roc_auc_score
+483      test = d["test"]
+484      y = test.at_risk.to_numpy()
+485      probs = test_probabilities(d).loc[test.index]
+486      curves = {"DNN (app model)": d["p_dnn"], "Rule: G2 < 10": rule_score(test.G2), **{n: probs[n].to_numpy() for n in probs}}
+487      fig, ax = plt.subplots(figsize=(5.8, 5.2))
+488      colours = {"DNN (app model)": GREEN, "Rule: G2 < 10": ORANGE}
+489      for name, p in curves.items():
+490          fpr, tpr, _ = roc_curve(y, p)
+491          ax.plot(fpr, tpr, lw=2.4 if name.startswith("DNN") else 1.2, color=colours.get(name),
+492                  label=f"{name} (AUC {roc_auc_score(y, p):.3f})", alpha=1 if name in colours else 0.8)
+493      ax.plot([0, 1], [0, 1], color=GREY, ls=":", lw=1)
+494      ax.set(xlabel="false-positive rate (passing students flagged)", ylabel="true-positive rate (at-risk students caught)",
+495             title="ROC curves on the 130 test students", xlim=(0, 1), ylim=(0, 1.02))
+496      ax.legend(loc="lower right", fontsize=8)
+497      fig.tight_layout()
+498      return save(fig, "6_evaluation", "roc_curves")
 ```
 
-**Lines 513–519.** Draws every graph to files (Agg = no window), after the safety check.
+**Lines 501–524.** 6_evaluation: CV F1 (mean ± fold spread) and test accuracy / F1 of every model.
 
 ```python
-513  def main():
-514      plt.switch_backend("Agg")
-515      d = load()
-516      check_numbers(d)
-517      for f in ALL:
-518          plt.close(f(d))
-519          print("drew", f.__name__)
+501  def model_comparison(d):
+502      cv, test = d["experiments_extra"]["models_cv"], d["experiments_extra"]["final_test"]
+503      order = ["DNN (app settings)", "SVM (RBF kernel)", "Decision tree", "Logistic regression", "Random forest",
+504               "Rule: AT RISK if G2 < 10", "Always 'pass'"]
+505      test_name = {"DNN (app settings)": "DNN (saved app model)", "Rule: AT RISK if G2 < 10": "Rule: AT RISK if G2 < 10"}
+506      seeds = [r["mean"]["f1"] for r in d["experiments_extra"]["seeds"].values()]
+507      fig, (a, b) = plt.subplots(1, 2, figsize=(13, 3.8), sharey=True)
+508      for i, n in enumerate(order[::-1]):
+509          m, s = cv[n]["mean"]["f1"], cv[n]["std"]["f1"]
+510          colour = GREEN if n.startswith("DNN") else GREY
+511          a.errorbar(m, i, xerr=s, fmt="o", color=colour, ecolor=colour, capsize=3, ms=7)
+512          a.text(m + s + 0.015, i, f"{m:.3f}", va="center", fontsize=8.5)
+513          t = test[test_name.get(n, n)]
+514          b.scatter(t["accuracy"], i, marker="o", color=colour, s=50, zorder=3)
+515          b.scatter(t["f1"], i, marker="s", color=colour, s=40, zorder=3, alpha=0.6)
+516          b.text(max(t["accuracy"], t["f1"]) + 0.04, i, f"acc {t['accuracy']:.3f} · F1 {t['f1']:.3f}", va="center", fontsize=8.5)
+517      a.axvspan(min(seeds), max(seeds), color=LIGHT, zorder=0, label="DNN seed range")
+518      a.set(yticks=range(len(order)), yticklabels=[o.replace("DNN (app settings)", "DNN (app)") for o in order[::-1]],
+519            xlim=(-0.02, 1.08), xlabel="cross-validation F1 (mean ± spread over 5 folds)", title="Cross-validation")
+520      a.legend(loc="lower right"); b.set(xlim=(-0.02, 1.4), xlabel="test score (● accuracy, ■ F1)", title="130 test students")
+521      fig.suptitle("DNN vs traditional ML: statistically tied (McNemar p ≥ 0.34 on test)", x=0.01, ha="left",
+522                   fontweight="bold", fontsize=12)
+523      fig.tight_layout()
+524      return save(fig, "6_evaluation", "model_comparison")
 ```
 
-**Lines 522–523.** Runs `main()` when you type `python -m src.figures`.
+**Lines 527–529.** The list of all graphs, in the order of the notebook.
 
 ```python
-522  if __name__ == "__main__":
-523      main()
+527  ALL = [dataset_comparison, rule_vs_model_by_subject, target_distribution, g2_vs_g3, correlation_heatmap, risk_by_category, outliers,
+528         feature_scores, feature_count, without_grades, address_check, permutation_importance, architecture, learning_curve,
+529         grid_search, design_checks, seed_variation, confusion, metrics, probability_distribution, roc_curves, model_comparison]
 ```
 
-## `tests/test_project.py` (71 lines)
+**Lines 532–538.** Draws every graph to files (Agg = no window), after the safety check.
+
+```python
+532  def main():
+533      plt.switch_backend("Agg")
+534      d = load()
+535      check_numbers(d)
+536      for f in ALL:
+537          plt.close(f(d))
+538          print("drew", f.__name__)
+```
+
+**Lines 541–542.** Runs `main()` when you type `python -m src.figures`.
+
+```python
+541  if __name__ == "__main__":
+542      main()
+```
+
+## `tests/test_project.py` (75 lines)
 
 *Automated checks that the project does what the documentation says.*
 
@@ -1724,7 +1749,7 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
  65  import json
 ```
 
-**Lines 66–71.** Figure check: the model the figures use reproduces `results/results.json`, and the saved training history has the app model's 56 epochs with the best at 36.
+**Lines 66–75.** Figure checks: the model the figures use reproduces `results/results.json`; the saved training history has the app model's 56 epochs with the best at 36; and the saved test probabilities of the traditional models give their saved test accuracies.
 
 ```python
  66  from src import figures
@@ -1732,7 +1757,11 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
  68  h, r = json.load(open("results/training_history.json")), json.load(open("results/results.json"))
  69  check("figures: saved training history matches the app model (56 epochs, best 36)",
  70        (len(h["loss"]), int(np.argmin(h["val_loss"])) + 1) == (r["epochs_trained"], r["best_epoch"]))
- 71  print("all checks passed")
+ 71  import pandas as pd
+ 72  probs, saved = pd.read_csv("results/test_probabilities.csv", index_col=0), json.load(open("results/experiments_extra.json"))["final_test"]
+ 73  check("figures: saved test probabilities of the traditional models give their saved test accuracy",
+ 74        all(abs(((probs[n] >= 0.5).astype(int) == test.at_risk.loc[probs.index]).mean() - saved[n]["accuracy"]) < 1e-9 for n in probs))
+ 75  print("all checks passed")
 ```
 
 ## `app.py` (299 lines)

@@ -61,7 +61,7 @@ python -m src.train                          # redo all experiments and training
 python -m src.eda                            # data checks (+ results/eda_summary.json)
 python -m src.experiments                    # NEW checks of every decision (about 10 minutes)
 python -m src.figures                        # redraw every graph from the saved results (about 1 minute)
-python tests/test_project.py                 # 16 checks that the project does what the docs say
+python tests/test_project.py                 # 17 checks that the project does what the docs say
 ```
 
 ## Files

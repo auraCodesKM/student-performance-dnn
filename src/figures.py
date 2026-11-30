@@ -16,6 +16,7 @@ import joblib
 import keras
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from matplotlib.patches import Circle
 from sklearn.metrics import confusion_matrix, roc_curve
 
@@ -450,21 +451,39 @@ def probability_distribution(d):
     return save(fig, "6_evaluation", "probability_distribution")
 
 
-def roc_curves(d):
-    """ROC of the app model and the traditional models on the test students (models refitted exactly as in
-    src/experiments.py; their test scores are checked against results/experiments_extra.json)."""
-    from src.experiments import rule_score, traditional
+PROBS = "results/test_probabilities.csv"
+
+
+def test_probabilities(d):
+    """Each traditional model's chance of failing for the 130 test students. Made once on the original laptop by
+    refitting the models exactly as in src/experiments.py, checked against the saved accuracy and ROC-AUC, and saved,
+    so other scikit-learn versions (e.g. Kaggle) draw the same curves without refitting."""
+    if os.path.exists(PROBS):
+        return pd.read_csv(PROBS, index_col=0)
+    from src.experiments import traditional
     from sklearn.metrics import accuracy_score, roc_auc_score
-    train, test = d["train"], d["test"]
-    y = test.at_risk.to_numpy()
-    saved = d["experiments_extra"]["final_test"]
-    curves = {"DNN (app model)": d["p_dnn"], "Rule: G2 < 10": rule_score(test.G2)}
+    train, test, saved = d["train"], d["test"], d["experiments_extra"]["final_test"]
+    y, probs = test.at_risk.to_numpy(), {}
     for name, search in traditional(d["results"]["k"]).items():
         with warnings.catch_warnings():  # scikit-learn 1.9 FutureWarning about SVC(probability=True); result unchanged
             warnings.simplefilter("ignore", FutureWarning)
             p = search.fit(train, train.at_risk).predict_proba(test)[:, 1]
         assert abs(accuracy_score(y, p >= 0.5) - saved[name]["accuracy"]) < 1e-9, f"{name} differs from saved result"
-        curves[name] = p
+        assert abs(roc_auc_score(y, p) - saved[name]["roc_auc"]) < 1e-9, f"{name} ROC-AUC differs from saved result"
+        probs[name] = p
+    out = pd.DataFrame(probs, index=test.index)
+    out.to_csv(PROBS)
+    return out
+
+
+def roc_curves(d):
+    """ROC of the app model, the G2 rule and the traditional models on the test students."""
+    from src.experiments import rule_score
+    from sklearn.metrics import roc_auc_score
+    test = d["test"]
+    y = test.at_risk.to_numpy()
+    probs = test_probabilities(d).loc[test.index]
+    curves = {"DNN (app model)": d["p_dnn"], "Rule: G2 < 10": rule_score(test.G2), **{n: probs[n].to_numpy() for n in probs}}
     fig, ax = plt.subplots(figsize=(5.8, 5.2))
     colours = {"DNN (app model)": GREEN, "Rule: G2 < 10": ORANGE}
     for name, p in curves.items():

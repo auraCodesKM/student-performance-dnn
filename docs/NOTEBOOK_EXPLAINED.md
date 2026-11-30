@@ -230,7 +230,7 @@ The notebook is `student_performance_dnn.ipynb` (same file on GitHub and Kaggle)
 **10.2 Figure `roc_curves`.** For each threshold: at-risk caught (up) vs passing students flagged (right).
 - AUCs: DNN **0.952**, rule G2 < 10 0.953, logistic regression 0.959, random forest 0.924, decision tree 0.919, SVM 0.916.
 - All models rank students almost equally well. The DNN ≈ the G2 rule: G2 carries most of the information.
-- The traditional models are re-fitted exactly as in `src/experiments.py`, and each test accuracy is checked against the saved result before drawing.
+- The traditional models' test probabilities were made once by refitting them exactly as in `src/experiments.py`, checked against their saved test accuracy and ROC-AUC, and saved to `results/test_probabilities.csv`. (Kaggle's newer scikit-learn builds a slightly different random forest, so the notebook reads the saved file instead of refitting.)
 
 **10.3 Figure `probability_distribution`.** The app model's predicted chance of failing for all 130 test students (green = passed, orange = failed).
 - 95 students get below 0.05 (93 pass, 2 at risk), so the axis is cut at 25 to show the rest.

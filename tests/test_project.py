@@ -68,4 +68,8 @@ figures.check_numbers(figures.load())  # raises if the figures' model/results di
 h, r = json.load(open("results/training_history.json")), json.load(open("results/results.json"))
 check("figures: saved training history matches the app model (56 epochs, best 36)",
       (len(h["loss"]), int(np.argmin(h["val_loss"])) + 1) == (r["epochs_trained"], r["best_epoch"]))
+import pandas as pd
+probs, saved = pd.read_csv("results/test_probabilities.csv", index_col=0), json.load(open("results/experiments_extra.json"))["final_test"]
+check("figures: saved test probabilities of the traditional models give their saved test accuracy",
+      all(abs(((probs[n] >= 0.5).astype(int) == test.at_risk.loc[probs.index]).mean() - saved[n]["accuracy"]) < 1e-9 for n in probs))
 print("all checks passed")
