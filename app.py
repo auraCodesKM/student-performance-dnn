@@ -169,7 +169,7 @@ with tab_results:
             "That is why we also look at recall and F1: they check that we actually find the failing students.")
 
     left, right = st.columns([2, 3])
-    left.image("results/figures/confusion.png", width=340)
+    left.image("results/figures/6_evaluation/confusion_matrix.png", width=360)
     right.markdown(f"""**Confusion matrix, in words**
 - **{tn}** passing students correctly predicted PASS
 - **{tp}** failing students correctly flagged AT RISK
@@ -177,7 +177,7 @@ with tab_results:
 - **{fn}** missed (predicted PASS but failed)""")
 
     st.markdown("**DNN vs traditional machine learning** (same students, same inputs, same 5-fold cross-validation)")
-    st.image("results/figures/comparison.png")
+    st.image("results/figures/6_evaluation/model_comparison.png")
     rows = {name: {"CV accuracy": r["cv"]["accuracy"] if r["cv"] else float("nan"), "CV F1": r["cv"]["f1"] if r["cv"] else float("nan"),
                    "Test accuracy": r["test"]["accuracy"], "Test precision": r["test"]["precision"],
                    "Test recall": r["test"]["recall"], "Test F1": r["test"]["f1"]} for name, r in report["models"].items()}
@@ -188,17 +188,25 @@ with tab_results:
                "cross-validation all trained models have F1 between 0.75 and 0.77. The DNN matches the traditional models; it is "
                "used because the project is about deep neural networks, not because it wins.")
 
+    st.image("results/figures/6_evaluation/roc_curves.png", width=480,
+             caption="ROC curves: every model ranks students almost equally well (AUC 0.92–0.96).")
+
     st.markdown("**Why these choices** (each tested with 5-fold cross-validation on the training students; green = chosen)")
-    st.image("results/figures/choices.png")
-    st.markdown("**How the network learned**")
-    st.image("results/figures/learning_curve.png", width=620)
+    st.image("results/figures/5_experiments/grid_search.png")
+    st.image("results/figures/5_experiments/design_checks.png",
+             caption="Grey band = how much the score moves when only the random seed changes. Bars inside it are a tie.")
+    st.image("results/figures/5_experiments/seed_variation.png")
+    st.markdown("**The network and how it learned**")
+    st.image("results/figures/4_model/architecture.png", width=620)
+    st.image("results/figures/4_model/learning_curve.png",
+             caption="Training loss sits above validation loss because dropout is on only during training.")
     s = report["settings"]
     st.markdown(f"""**The final network**
 | Part | Choice | Why |
 |---|---|---|
 | Inputs | {len(kept)} columns | Feature selection (tab 3) |
 | Hidden layers | {s['hidden'][0]} then {s['hidden'][1]} neurons | Best of the grid search |
-| Activation | {s['activation']} | Best in the activation test (graph above) |
+| Activation | {s['activation']} | Top of the activation test; sigmoid about the same, tanh worse (graph above) |
 | Dropout | {s['dropout']} | Best of the grid search; stops the network memorising |
 | Output | 1 neuron, sigmoid | Gives a probability between 0 and 1 |
 | Loss | binary cross-entropy | Standard loss for yes/no predictions |
@@ -215,7 +223,12 @@ with tab_features:
 """)
     st.table(pd.DataFrame({k: {"CV accuracy": f"{v['accuracy']:.3f}", "CV F1": f"{v['f1']:.3f}"} for k, v in exp.items()}).T
              .rename_axis("Columns kept"))
-    st.image("results/figures/feature_scores.png", width=560)
+    st.image("results/figures/3_features/feature_scores.png", width=560)
+    st.image("results/figures/3_features/feature_count.png", width=560)
+    st.image("results/figures/3_features/permutation_importance.png",
+             caption="Shuffling G2 or G1 hurts the model; shuffling the other three barely matters.")
+    st.image("results/figures/3_features/without_grades.png")
+    st.image("results/figures/3_features/address_check.png")
     ng, add = extra["no_grades"], extra["add_one"]
     st.markdown(f"""**Checks that the choice is right** (cross-validation F1 on the training students)
 - **Without G1 and G2** the network scores only {ng['DNN, top 5 non-grade inputs']['mean']['f1']:.2f} F1 and
@@ -268,6 +281,7 @@ grid search with 5-fold cross-validation, and compared with logistic regression,
 
 **Why the Portuguese data?** More students (649 vs 395 in Maths), a bigger test set (130 vs 79), and fewer unexplained
 zero grades (15 vs 38). The two files can't be safely combined: 382 students appear in both, without an ID.
+On Maths the one-line rule "G2 < 10" beats the same network; on Portuguese the network beats the rule.
 
 **How good is it?** The app's model is right for 93.1% of the 130 test students and catches 15 of 20 failing students.
 Logistic regression, a decision tree, random forest and an SVM do equally well (no significant difference).
@@ -281,3 +295,5 @@ Logistic regression, a decision tree, random forest and an SVM do equally well (
 
 Code: github.com/auraCodesKM/student-performance-dnn
 """)
+    st.image("results/figures/1_dataset/dataset_comparison.png")
+    st.image("results/figures/1_dataset/rule_vs_model_by_subject.png")
