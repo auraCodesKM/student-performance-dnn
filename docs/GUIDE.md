@@ -108,7 +108,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | G2 is very close to G3 (correlation 0.92) | Grades will be the strongest inputs |
 | Some students have many absences (up to 32) | Kept: these are real students, not errors |
 
-![G3 distribution](../results/figures/g3_distribution.png)
+![G3 distribution](../results/figures/2_eda/target_distribution.png)
 
 ---
 
@@ -162,7 +162,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 5. Repeat for all batches (one epoch), then check the validation loss.
 6. Early stopping: the model trained for 56 epochs and kept the weights from **epoch 36**, the best one.
 
-![Learning curve](../results/figures/learning_curve.png)
+![Learning curve](../results/figures/4_model/learning_curve.png)
 
 **Reading the curve:** both losses drop quickly, then flatten out, so the network learned. The training loss is a bit higher because dropout is switched on during training.
 
@@ -198,7 +198,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 
 **D. Optimizer:** Adam **0.767** (chosen) · SGD 0.679 (CV F1)
 
-![Why these choices](../results/figures/choices.png)
+![Why these choices](../results/figures/5_experiments/design_checks.png)
 
 ---
 
@@ -215,7 +215,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | **Really passed (110)** | **106** correct | 4 false alarms |
 | **Really failed (20)** | 5 missed | **15** caught |
 
-![Confusion matrix](../results/figures/confusion.png)
+![Confusion matrix](../results/figures/6_evaluation/confusion_matrix.png)
 
 ### Comparison with traditional machine learning (the brief asks for at least one; we used three)
 
@@ -228,7 +228,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | SVM (NEW check) | Finds a curved boundary with the widest margin | 0.931 | 0.766 | 0.750 | 0.915 | 0.744 |
 | Always say "pass" | No model | – | – | – | 0.846 | 0 |
 
-![Comparison](../results/figures/comparison.png)
+![Comparison](../results/figures/6_evaluation/model_comparison.png)
 
 **How to explain this:**
 - **It was a fair test:** same students, same 5 inputs, same 5 folds. Each traditional model also got a small grid search of its main setting.
@@ -244,7 +244,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 1. Give every one of the 45 columns an **information score** (mutual information), using the training students only.
 2. Keep the top 5. Section 6A shows that 5 worked best.
 
-![Feature scores](../results/figures/feature_scores.png)
+![Feature scores](../results/figures/3_features/feature_scores.png)
 
 | Input | Used? | Rank | Why |
 |---|---|---|---|

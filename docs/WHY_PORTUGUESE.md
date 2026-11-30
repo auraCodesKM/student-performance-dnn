@@ -182,6 +182,6 @@ So "will this student fail?" has different answers in the two subjects. Merging 
 | Sizes, fails, zero grades, schools, overlap, grade correlation | `results/eda_summary.json` → subjects | `python -m src.eda` |
 | Combining test | `results/experiments_extra.json` → combine_subjects | `python -m src.experiments` |
 | Same model on both files | `results/subject_comparison.json` | `python -m src.experiments subjects` |
-| Graph of both grade distributions | `results/figures/eda_subjects.png` | `python -m src.eda` |
+| Graphs of both files and the proof test | `results/figures/1_dataset/` | `python -m src.figures` |
 
-![Portuguese vs Maths](../results/figures/eda_subjects.png)
+![Portuguese vs Maths](../results/figures/1_dataset/dataset_comparison.png)

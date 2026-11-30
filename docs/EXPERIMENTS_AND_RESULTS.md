@@ -48,7 +48,7 @@ They were done in this order, keeping the winner each time (`src/train.py`).
 
 **Result:** 5 inputs → 16 → 8 → 1, ReLU, dropout 0.4, Adam with learning rate 0.01. This is the app's model.
 
-![choices](../results/figures/choices.png)
+![choices](../results/figures/5_experiments/design_checks.png)
 
 ---
 
@@ -129,7 +129,7 @@ All rows are CV on the training students; ± is the standard deviation over the 
 | 20 | 0.654 ± 0.154 | 0.898 | 0.625 |
 | all 45 | 0.667 ± 0.118 | 0.900 | 0.637 |
 
-![NEW experiments](../results/figures/extra_experiments.png)
+![NEW experiments](../results/figures/5_experiments/design_checks.png)
 
 **What is supported by evidence** (differences bigger than seed noise):
 - **Few inputs beat many:** 5–10 inputs give F1 of about 0.75–0.77; 20 or all give about 0.65–0.67.
@@ -161,7 +161,7 @@ The two-hidden-layer design is kept because the brief asks for a deep network an
 
 **Conclusion:** the model's skill comes from G1 and G2, so it is useful only after the first grading periods.
 
-![no grades](../results/figures/extra_no_grades.png)
+![no grades](../results/figures/3_features/without_grades.png)
 
 ---
 
@@ -243,7 +243,7 @@ No added input improves the model.
 - **Failures, school and higher education** were selected because they carry real information on their own (failures: 9% vs 45% fail; school: 7% vs 31%; higher: 12% vs 46%). But once the grades are known, the model barely uses them on these test students.
 - The app's "what pushed this result" panel shows the same pattern for most students, although for borderline students (G2 around 9–10) school and higher can tip the decision.
 
-![importance](../results/figures/extra_importance.png)
+![importance](../results/figures/3_features/permutation_importance.png)
 
 ---
 
@@ -287,7 +287,7 @@ Full reasoning: `WHY_PORTUGUESE.md`.
 
 ## 10. The local (93.1%) vs Kaggle (92.3%) difference
 
-See section 12 of the notebook and `results/reproducibility_predictions_local.csv`.
+See notebook section 7 ("Training it live") and `results/reproducibility_predictions_local.csv`.
 
 **Facts:**
 1. **The app model is a fixed file.** The model in the app (`models/dnn.keras` + `models/preprocessor.joblib`) scores **121/130 = 93.1%** on the test students. `tests/test_project.py` checks this, and it is the same on any computer that loads the file.

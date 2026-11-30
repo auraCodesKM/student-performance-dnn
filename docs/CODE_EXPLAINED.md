@@ -1,7 +1,7 @@
 # The code, explained line by line
 
 Every line of the project's code, in the order it runs, with a plain explanation of each block.
-Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `src/train.py` (step 3, choices, training, comparison) → `src/eda.py` (data checks) → `src/experiments.py` (NEW checks) → `tests/test_project.py` (automated checks) → `app.py` (the app).
+Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `src/train.py` (step 3, choices, training, comparison) → `src/eda.py` (data checks) → `src/experiments.py` (NEW checks) → `src/figures.py` (all graphs) → `tests/test_project.py` (automated checks) → `app.py` (the app).
 
 ## `src/data.py` (76 lines)
 
@@ -257,7 +257,7 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
  33      return model.predict(X, verbose=0)[:, 0]
 ```
 
-## `src/train.py` (173 lines)
+## `src/train.py` (121 lines)
 
 *Step 3: choose every setting with cross-validation, train the final network, compare with traditional ML, save everything.*
 
@@ -281,455 +281,306 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
  10  os.environ.setdefault("KERAS_BACKEND", "torch")
 ```
 
-**Lines 12–25.** Libraries: `json` and `joblib` save results and the preprocessor; `matplotlib` draws graphs (Agg = save to file); `numpy`; the three traditional models; the metrics; `GridSearchCV` and `StratifiedKFold` for cross-validation; `Pipeline`.
+**Lines 12–21.** Libraries: `json` and `joblib` save results and the preprocessor; `numpy`; the three traditional models; the metrics; `GridSearchCV` and `StratifiedKFold` for cross-validation; `Pipeline`.
 
 ```python
  12  import json
  13  
  14  import joblib
- 15  import matplotlib
- 16  
- 17  matplotlib.use("Agg")
- 18  import matplotlib.pyplot as plt
- 19  import numpy as np
- 20  from sklearn.ensemble import RandomForestClassifier
- 21  from sklearn.linear_model import LogisticRegression
- 22  from sklearn.metrics import ConfusionMatrixDisplay, accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
- 23  from sklearn.model_selection import GridSearchCV, StratifiedKFold
- 24  from sklearn.pipeline import Pipeline
- 25  from sklearn.tree import DecisionTreeClassifier
+ 15  import numpy as np
+ 16  from sklearn.ensemble import RandomForestClassifier
+ 17  from sklearn.linear_model import LogisticRegression
+ 18  from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
+ 19  from sklearn.model_selection import GridSearchCV, StratifiedKFold
+ 20  from sklearn.pipeline import Pipeline
+ 21  from sklearn.tree import DecisionTreeClassifier
 ```
 
-**Lines 27–28.** Our own functions from steps 1 and 2.
+**Lines 23–24.** Our own functions from steps 1 and 2.
 
 ```python
- 27  from src.data import SEED, load_data, make_preprocessor, split
- 28  from src.model import build_model, predict_at_risk, train_model
+ 23  from src.data import SEED, load_data, make_preprocessor, split
+ 24  from src.model import build_model, predict_at_risk, train_model
 ```
 
-**Line 30.** The 5 cross-validation folds (the same for every experiment, so comparisons are fair).
+**Line 26.** The 5 cross-validation folds (the same for every experiment, so comparisons are fair).
 
 ```python
- 30  FOLDS = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)  # the same 5 folds for every experiment
+ 26  FOLDS = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)  # the same 5 folds for every experiment
 ```
 
-**Line 31.** The starting settings, before any tuning.
+**Line 27.** The starting settings, before any tuning.
 
 ```python
- 31  START = {"hidden": (16, 8), "dropout": 0.3, "learning_rate": 0.001, "activation": "relu", "optimizer": "adam"}
+ 27  START = {"hidden": (16, 8), "dropout": 0.3, "learning_rate": 0.001, "activation": "relu", "optimizer": "adam"}
 ```
 
-**Lines 32–33.** Where graphs are saved, and the two colours used.
+**Lines 30–32.** Calculates accuracy, precision, recall and F1 for a set of predictions.
 
 ```python
- 32  FIG = "results/figures"
- 33  GREEN, GREY = "#16a34a", "#a1a1aa"
+ 30  def scores(y_true, y_pred):
+ 31      return {"accuracy": accuracy_score(y_true, y_pred), "precision": precision_score(y_true, y_pred, zero_division=0),
+ 32              "recall": recall_score(y_true, y_pred), "f1": f1_score(y_true, y_pred)}
 ```
 
-**Lines 36–38.** Calculates accuracy, precision, recall and F1 for a set of predictions.
+**Lines 35–37.** 5-fold cross-validation of the neural network with given settings.
 
 ```python
- 36  def scores(y_true, y_pred):
- 37      return {"accuracy": accuracy_score(y_true, y_pred), "precision": precision_score(y_true, y_pred, zero_division=0),
- 38              "recall": recall_score(y_true, y_pred), "f1": f1_score(y_true, y_pred)}
+ 35  def cv_dnn(train, k, settings):
+ 36      """5-fold cross-validation of the DNN. Scaling and feature selection are re-learned inside each fold (no leakage)."""
+ 37      folds = []
 ```
 
-**Lines 41–43.** 5-fold cross-validation of the neural network with given settings.
+**Lines 38–43.** For each of the 5 folds: learn the preprocessing from the 4 training parts only (no leakage), build and train the network, predict the 5th part (AT RISK if chance ≥ 0.5) and score it.
 
 ```python
- 41  def cv_dnn(train, k, settings):
- 42      """5-fold cross-validation of the DNN. Scaling and feature selection are re-learned inside each fold (no leakage)."""
- 43      folds = []
+ 38      for fit_rows, check_rows in FOLDS.split(train, train.at_risk):
+ 39          part, check = train.iloc[fit_rows], train.iloc[check_rows]
+ 40          prep = make_preprocessor(k).fit(part, part.at_risk)
+ 41          model = build_model(prep.transform(part).shape[1], **settings)
+ 42          train_model(model, prep.transform(part), part.at_risk.to_numpy())
+ 43          folds.append(scores(check.at_risk, predict_at_risk(model, prep.transform(check)) >= 0.5))
 ```
 
-**Lines 44–49.** For each of the 5 folds: learn the preprocessing from the 4 training parts only (no leakage), build and train the network, predict the 5th part (AT RISK if chance ≥ 0.5) and score it.
+**Lines 44–46.** Averages the 5 fold scores, prints them and returns them.
 
 ```python
- 44      for fit_rows, check_rows in FOLDS.split(train, train.at_risk):
- 45          part, check = train.iloc[fit_rows], train.iloc[check_rows]
- 46          prep = make_preprocessor(k).fit(part, part.at_risk)
- 47          model = build_model(prep.transform(part).shape[1], **settings)
- 48          train_model(model, prep.transform(part), part.at_risk.to_numpy())
- 49          folds.append(scores(check.at_risk, predict_at_risk(model, prep.transform(check)) >= 0.5))
+ 44      result = {m: float(np.mean([f[m] for f in folds])) for m in folds[0]}
+ 45      print(f"  k={k!s:>3} {settings} -> CV accuracy {result['accuracy']:.3f}, F1 {result['f1']:.3f}", flush=True)
+ 46      return result
 ```
 
-**Lines 50–52.** Averages the 5 fold scores, prints them and returns them.
+**Lines 49–50.** Picks the option with the highest F1.
 
 ```python
- 50      result = {m: float(np.mean([f[m] for f in folds])) for m in folds[0]}
- 51      print(f"  k={k!s:>3} {settings} -> CV accuracy {result['accuracy']:.3f}, F1 {result['f1']:.3f}", flush=True)
- 52      return result
+ 49  def best_by_f1(options):
+ 50      return max(options, key=lambda name: options[name]["f1"])
 ```
 
-**Lines 55–56.** Picks the option with the highest F1.
+**Line 53.** Runs everything.
 
 ```python
- 55  def best_by_f1(options):
- 56      return max(options, key=lambda name: options[name]["f1"])
+ 53  def main():
 ```
 
-**Line 59.** Runs everything.
+**Lines 54–55.** Loads the data, makes the split and gets the answers (0/1) for both parts.
 
 ```python
- 59  def main():
+ 54      train, test = split(load_data())
+ 55      y_train, y_test = train.at_risk.to_numpy(), test.at_risk.to_numpy()
 ```
 
-**Lines 60–61.** Loads the data, makes the split and gets the answers (0/1) for both parts.
+**Lines 57–61.** Experiment A: cross-validate with 5, 10, 20 and all columns, and keep the best number (5 won).
 
 ```python
- 60      train, test = split(load_data())
- 61      y_train, y_test = train.at_risk.to_numpy(), test.at_risk.to_numpy()
+ 57      # A. How many input columns to keep?
+ 58      print("A. number of features")
+ 59      features = {str(k): cv_dnn(train, k, START) for k in [5, 10, 20, "all"]}
+ 60      k = best_by_f1(features)
+ 61      k = k if k == "all" else int(k)
 ```
 
-**Lines 63–67.** Experiment A: cross-validate with 5, 10, 20 and all columns, and keep the best number (5 won).
+**Lines 63–68.** Experiment B (grid search): 2 layer sizes × 2 dropout rates × 2 learning rates = 8 combinations, each cross-validated; keep the best (16-8, dropout 0.4, learning rate 0.01).
 
 ```python
- 63      # A. How many input columns to keep?
- 64      print("A. number of features")
- 65      features = {str(k): cv_dnn(train, k, START) for k in [5, 10, 20, "all"]}
- 66      k = best_by_f1(features)
- 67      k = k if k == "all" else int(k)
+ 63      # B. Grid search: 2 layer sizes x 2 dropout rates x 2 learning rates = 8 combinations
+ 64      print("B. grid search")
+ 65      grid = {f"{h[0]}-{h[1]} | dropout {d} | lr {lr}": START | {"hidden": h, "dropout": d, "learning_rate": lr}
+ 66              for h in [(16, 8), (32, 16)] for d in [0.2, 0.4] for lr in [0.001, 0.01]}
+ 67      grid_scores = {name: cv_dnn(train, k, s) for name, s in grid.items()}
+ 68      settings = grid[best_by_f1(grid_scores)]
 ```
 
-**Lines 69–74.** Experiment B (grid search): 2 layer sizes × 2 dropout rates × 2 learning rates = 8 combinations, each cross-validated; keep the best (16-8, dropout 0.4, learning rate 0.01).
+**Lines 70–75.** Experiments C and D: test ReLU vs tanh vs sigmoid (ReLU won), then Adam vs SGD (Adam won). Each time the winner is kept.
 
 ```python
- 69      # B. Grid search: 2 layer sizes x 2 dropout rates x 2 learning rates = 8 combinations
- 70      print("B. grid search")
- 71      grid = {f"{h[0]}-{h[1]} | dropout {d} | lr {lr}": START | {"hidden": h, "dropout": d, "learning_rate": lr}
- 72              for h in [(16, 8), (32, 16)] for d in [0.2, 0.4] for lr in [0.001, 0.01]}
- 73      grid_scores = {name: cv_dnn(train, k, s) for name, s in grid.items()}
- 74      settings = grid[best_by_f1(grid_scores)]
+ 70      # C. Which activation function?  D. Which optimizer?
+ 71      print("C. activation"); activation = {a: cv_dnn(train, k, settings | {"activation": a}) for a in ["relu", "tanh", "sigmoid"]}
+ 72      settings = settings | {"activation": best_by_f1(activation)}
+ 73      print("D. optimizer"); optimizer = {o: cv_dnn(train, k, settings | {"optimizer": o}) for o in ["adam", "sgd"]}
+ 74      settings = settings | {"optimizer": best_by_f1(optimizer)}
+ 75      print("final settings:", k, settings)
 ```
 
-**Lines 76–81.** Experiments C and D: test ReLU vs tanh vs sigmoid (ReLU won), then Adam vs SGD (Adam won). Each time the winner is kept.
+**Lines 77–82.** Train the final network on all 519 training students: learn the preprocessing, build the network with the chosen settings, train it, then predict the 130 test students once.
 
 ```python
- 76      # C. Which activation function?  D. Which optimizer?
- 77      print("C. activation"); activation = {a: cv_dnn(train, k, settings | {"activation": a}) for a in ["relu", "tanh", "sigmoid"]}
- 78      settings = settings | {"activation": best_by_f1(activation)}
- 79      print("D. optimizer"); optimizer = {o: cv_dnn(train, k, settings | {"optimizer": o}) for o in ["adam", "sgd"]}
- 80      settings = settings | {"optimizer": best_by_f1(optimizer)}
- 81      print("final settings:", k, settings)
+ 77      # E. Train the final DNN on all 519 training students, then test once on the 130 test students
+ 78      prep = make_preprocessor(k).fit(train, y_train)
+ 79      X_train, X_test = prep.transform(train), prep.transform(test)
+ 80      dnn = build_model(X_train.shape[1], **settings)
+ 81      history = train_model(dnn, X_train, y_train)
+ 82      dnn_pred = (predict_at_risk(dnn, X_test) >= 0.5).astype(int)
 ```
 
-**Lines 83–88.** Train the final network on all 519 training students: learn the preprocessing, build the network with the chosen settings, train it, then predict the 130 test students once.
+**Lines 83–84.** The network's cross-validation score is the score from experiment D for the chosen optimizer (exactly the final settings), plus its test scores.
 
 ```python
- 83      # E. Train the final DNN on all 519 training students, then test once on the 130 test students
- 84      prep = make_preprocessor(k).fit(train, y_train)
- 85      X_train, X_test = prep.transform(train), prep.transform(test)
- 86      dnn = build_model(X_train.shape[1], **settings)
- 87      history = train_model(dnn, X_train, y_train)
- 88      dnn_pred = (predict_at_risk(dnn, X_test) >= 0.5).astype(int)
+ 83      # The last experiment (D) already cross-validated exactly these final settings, so that is the DNN's CV score.
+ 84      results = {"DNN (neural network)": {"cv": optimizer[settings["optimizer"]], "test": scores(y_test, dnn_pred)}}
 ```
 
-**Lines 89–90.** The network's cross-validation score is the score from experiment D for the chosen optimizer (exactly the final settings), plus its test scores.
+**Lines 86–91.** The three traditional models, each with a small grid of its main setting: logistic regression (C: regularisation strength), decision tree (max depth), random forest (300 trees, max depth).
 
 ```python
- 89      # The last experiment (D) already cross-validated exactly these final settings, so that is the DNN's CV score.
- 90      results = {"DNN (neural network)": {"cv": optimizer[settings["optimizer"]], "test": scores(y_test, dnn_pred)}}
+ 86      # F. Traditional machine learning: same inputs, same folds, each with a small grid search of its main setting
+ 87      traditional = {
+ 88          "Logistic regression": (LogisticRegression(max_iter=2000), {"model__C": [0.01, 0.1, 1, 10]}),
+ 89          "Decision tree": (DecisionTreeClassifier(random_state=SEED), {"model__max_depth": [2, 3, 5, 8]}),
+ 90          "Random forest": (RandomForestClassifier(n_estimators=300, random_state=SEED), {"model__max_depth": [3, 6, None]}),
+ 91      }
 ```
 
-**Lines 92–97.** The three traditional models, each with a small grid of its main setting: logistic regression (C: regularisation strength), decision tree (max depth), random forest (300 trees, max depth).
+**Lines 92–97.** For each: put the same preprocessing in front, run a grid search with the same 5 folds (choosing by F1), record its cross-validation scores, and score it on the test students.
 
 ```python
- 92      # F. Traditional machine learning: same inputs, same folds, each with a small grid search of its main setting
- 93      traditional = {
- 94          "Logistic regression": (LogisticRegression(max_iter=2000), {"model__C": [0.01, 0.1, 1, 10]}),
- 95          "Decision tree": (DecisionTreeClassifier(random_state=SEED), {"model__max_depth": [2, 3, 5, 8]}),
- 96          "Random forest": (RandomForestClassifier(n_estimators=300, random_state=SEED), {"model__max_depth": [3, 6, None]}),
- 97      }
+ 92      for name, (model, grid_ml) in traditional.items():
+ 93          search = GridSearchCV(Pipeline([("prep", make_preprocessor(k)), ("model", model)]), grid_ml, cv=FOLDS,
+ 94                                scoring=["accuracy", "precision", "recall", "f1"], refit="f1").fit(train, y_train)
+ 95          i = search.best_index_
+ 96          results[name] = {"cv": {m: float(search.cv_results_[f"mean_test_{m}"][i]) for m in ["accuracy", "precision", "recall", "f1"]},
+ 97                           "test": scores(y_test, search.predict(test)), "setting": str(search.best_params_)}
 ```
 
-**Lines 98–103.** For each: put the same preprocessing in front, run a grid search with the same 5 folds (choosing by F1), record its cross-validation scores, and score it on the test students.
+**Line 98.** The simplest baseline: always say PASS (84.6% accuracy, but it finds no failing students).
 
 ```python
- 98      for name, (model, grid_ml) in traditional.items():
- 99          search = GridSearchCV(Pipeline([("prep", make_preprocessor(k)), ("model", model)]), grid_ml, cv=FOLDS,
-100                                scoring=["accuracy", "precision", "recall", "f1"], refit="f1").fit(train, y_train)
-101          i = search.best_index_
-102          results[name] = {"cv": {m: float(search.cv_results_[f"mean_test_{m}"][i]) for m in ["accuracy", "precision", "recall", "f1"]},
-103                           "test": scores(y_test, search.predict(test)), "setting": str(search.best_params_)}
+ 98      results["Always predict 'pass'"] = {"cv": None, "test": scores(y_test, np.zeros_like(y_test))}
 ```
 
-**Line 104.** The simplest baseline: always say PASS (84.6% accuracy, but it finds no failing students).
+**Lines 100–117.** Saves the preprocessor and the network (used by the app), plus the network's weights as plain NumPy arrays (`dnn_weights.npz`), which any Keras version can load (Kaggle's older Keras cannot open the .keras file). Then saves the chosen columns, their information scores, every experiment, all model scores, the confusion matrix and the epochs into `results/results.json`, and the loss/accuracy of every epoch into `results/training_history.json` (for the learning-curve graph). All graphs are drawn separately by `src/figures.py`.
 
 ```python
-104      results["Always predict 'pass'"] = {"cv": None, "test": scores(y_test, np.zeros_like(y_test))}
+100      # G. Save the model and the results (all figures: python -m src.figures)
+101      os.makedirs("models", exist_ok=True)
+102      joblib.dump(prep, "models/preprocessor.joblib")
+103      dnn.save("models/dnn.keras")
+104      # The same weights as plain NumPy arrays: any Keras version can rebuild the network with build_model() and load them
+105      # (a .keras file saved by Keras 3.15 cannot be opened by older Keras versions, e.g. 3.13 on Kaggle).
+106      np.savez("models/dnn_weights.npz", **{f"w{i}": w for i, w in enumerate(dnn.get_weights())})
+107      kept = list(prep.named_steps["select"].get_feature_names_out())
+108      info = dict(zip(prep.named_steps["select"].feature_names_in_, prep.named_steps["select"].scores_))
+109      report = {"k": k, "settings": settings, "kept_columns": kept, "info_scores": info,
+110                "experiments": {"features": features, "grid": grid_scores, "activation": activation, "optimizer": optimizer},
+111                "models": results, "confusion_matrix": confusion_matrix(y_test, dnn_pred).tolist(),
+112                "epochs_trained": len(history.history["loss"]), "best_epoch": int(np.argmin(history.history["val_loss"])) + 1}
+113      with open("results/results.json", "w") as f:
+114          json.dump(report, f, indent=2, default=float)
+115      with open("results/training_history.json", "w") as f:  # loss/accuracy per epoch, for the learning-curve figure
+116          json.dump({k: [float(x) for x in v] for k, v in history.history.items()}, f, indent=1)
+117      print("test scores:", {n: round(r["test"]["accuracy"], 3) for n, r in results.items()})
 ```
 
-**Lines 106–122.** Saves the preprocessor and the network (used by the app), plus the network's weights as plain NumPy arrays (`dnn_weights.npz`), which any Keras version can load (Kaggle's older Keras cannot open the .keras file). Then saves the chosen columns, their information scores, every experiment, all model scores, the confusion matrix and the epochs into `results/results.json`, and draws the graphs.
+**Lines 120–121.** Runs `main()` when you type `python -m src.train`.
 
 ```python
-106      # G. Save the model, the results and the graphs
-107      os.makedirs("models", exist_ok=True)
-108      joblib.dump(prep, "models/preprocessor.joblib")
-109      dnn.save("models/dnn.keras")
-110      # The same weights as plain NumPy arrays: any Keras version can rebuild the network with build_model() and load them
-111      # (a .keras file saved by Keras 3.15 cannot be opened by older Keras versions, e.g. 3.13 on Kaggle).
-112      np.savez("models/dnn_weights.npz", **{f"w{i}": w for i, w in enumerate(dnn.get_weights())})
-113      kept = list(prep.named_steps["select"].get_feature_names_out())
-114      info = dict(zip(prep.named_steps["select"].feature_names_in_, prep.named_steps["select"].scores_))
-115      report = {"k": k, "settings": settings, "kept_columns": kept, "info_scores": info,
-116                "experiments": {"features": features, "grid": grid_scores, "activation": activation, "optimizer": optimizer},
-117                "models": results, "confusion_matrix": confusion_matrix(y_test, dnn_pred).tolist(),
-118                "epochs_trained": len(history.history["loss"]), "best_epoch": int(np.argmin(history.history["val_loss"])) + 1}
-119      with open("results/results.json", "w") as f:
-120          json.dump(report, f, indent=2, default=float)
-121      draw_graphs(report, history, y_test, dnn_pred)
-122      print("test scores:", {n: round(r["test"]["accuracy"], 3) for n, r in results.items()})
+120  if __name__ == "__main__":
+121      main()
 ```
 
-**Line 125.** Draws the five graphs used in the notebook, app and guide.
+## `src/eda.py` (73 lines)
+
+*Exploratory data analysis: checks the data and saves the numbers (graphs are in src/figures.py).*
+
+**Lines 1–5.** The file's description.
 
 ```python
-125  def draw_graphs(report, history, y_test, dnn_pred):
+  1  """Exploratory data analysis (EDA): checks the data and saves the numbers to results/eda_summary.json.
+  2  (All graphs are drawn by src/figures.py.)
+  3  
+  4  Run:  python -m src.eda
+  5  """
 ```
 
-**Lines 126–129.** Graph 1: the confusion matrix of the network on the test students.
+**Lines 6–11.** Libraries: json, numpy, pandas and our data functions.
 
 ```python
-126      # 1. Confusion matrix of the DNN on the test students
-127      fig, ax = plt.subplots(figsize=(4.2, 4))
-128      ConfusionMatrixDisplay.from_predictions(y_test, dnn_pred, display_labels=["Pass", "At risk"], cmap="Greens", colorbar=False, ax=ax)
-129      ax.set_title("DNN on the 130 test students"); fig.tight_layout(); fig.savefig(f"{FIG}/confusion.png", dpi=150); plt.close(fig)
+  6  import json
+  7  
+  8  import numpy as np
+  9  import pandas as pd
+ 10  
+ 11  from src.data import NUMERIC, load_data, split
 ```
 
-**Lines 131–137.** Graph 2: training and validation loss per epoch, with the best epoch marked.
+**Lines 14–24.** Prints the checks: size, missing values, duplicates, the share of failing students, the students with G3 = 0, how closely G1 and G2 follow G3, how accurate the simple rule 'pass if G2 ≥ 10' is, and how skewed absences are.
 
 ```python
-131      # 2. Learning curve: loss per epoch
-132      fig, ax = plt.subplots(figsize=(6, 3.5))
-133      ax.plot(history.history["loss"], color=GREY, label="training loss")
-134      ax.plot(history.history["val_loss"], color=GREEN, label="validation loss")
-135      ax.axvline(report["best_epoch"] - 1, color="black", ls="--", lw=1, label=f"best epoch ({report['best_epoch']}), weights kept")
-136      ax.set(xlabel="epoch", ylabel="binary cross-entropy loss", title="How the DNN learned"); ax.legend()
-137      fig.tight_layout(); fig.savefig(f"{FIG}/learning_curve.png", dpi=150); plt.close(fig)
+ 14  def audit(df):
+ 15      print("Shape:", df.shape)
+ 16      print("Missing values:", int(df.isna().sum().sum()))
+ 17      print("Duplicate rows:", int(df.duplicated().sum()))
+ 18      print("At-risk (G3 < 10) share:", f"{df.at_risk.mean():.1%}", "-> majority-class accuracy would be", f"{1 - df.at_risk.mean():.1%}")
+ 19      zero = df[df.G3 == 0]
+ 20      print(f"G3 == 0: {len(zero)} students; with zero absences: {(zero.absences == 0).sum()} "
+ 21            f"(vs {(df.absences == 0).mean():.1%} of all students) -> likely dropped out / missed the final exam")
+ 22      print("Correlation with G3:", df[["G1", "G2"]].corrwith(df.G3).round(3).to_dict())
+ 23      print("'Pass if G2 >= 10' rule accuracy:", f"{((df.G2 < 10) == df.at_risk).mean():.1%}")
+ 24      print("Absences skew:", round(df.absences.skew(), 2), "max:", df.absences.max())
 ```
 
-**Lines 139–148.** Graph 3: test accuracy and test F1 of every model (the network in green).
+**Lines 27–29.** The 13 personal columns used to find students who appear in both the Portuguese and Maths files (the same method as the dataset authors' R script).
 
 ```python
-139      # 3. DNN vs traditional ML on the test students
-140      names = list(report["models"])
-141      fig, axes = plt.subplots(1, 2, figsize=(11, 3.6), sharey=True)
-142      for ax, metric, title in [(axes[0], "accuracy", "Test accuracy"), (axes[1], "f1", "Test F1 (finding at-risk students)")]:
-143          values = [report["models"][n]["test"][metric] for n in names]
-144          ax.barh(names, values, color=[GREEN if n.startswith("DNN") else GREY for n in names])
-145          for y, v in enumerate(values):
-146              ax.text(v + 0.01, y, f"{v:.3f}", va="center", fontsize=9)
-147          ax.set(xlim=(0, 1.1), title=title)
-148      axes[0].invert_yaxis(); fig.tight_layout(); fig.savefig(f"{FIG}/comparison.png", dpi=150); plt.close(fig)
+ 27  # The 13 columns the dataset authors' R script uses to match students who appear in both subject files.
+ 28  ID_COLUMNS = ["school", "sex", "age", "address", "famsize", "Pstatus", "Medu", "Fedu", "Mjob", "Fjob", "reason",
+ 29                "nursery", "internet"]
 ```
 
-**Lines 150–162.** Graph 4: cross-validation F1 for the number of columns, the activation function and the optimizer (the chosen one in green).
+**Lines 32–48.** Portuguese vs Maths: rows, failing students, G3 = 0, missing values, duplicates, how good the G2 rule is, students per school. Then the overlap: merge the two files on the 13 columns (382 matches), how well the same students' two final grades agree (correlation 0.48), and who fails which subject.
 
 ```python
-150      # 4. Why these choices: number of features, activation, optimizer (cross-validation F1)
-151      exp = report["experiments"]
-152      fig, axes = plt.subplots(1, 3, figsize=(12, 3.3))
-153      for ax, key, title, chosen in [(axes[0], "features", "Number of features kept", str(report["k"])),
-154                                     (axes[1], "activation", "Activation function", report["settings"]["activation"]),
-155                                     (axes[2], "optimizer", "Optimizer", report["settings"]["optimizer"])]:
-156          names = list(exp[key]); values = [exp[key][n]["f1"] for n in names]
-157          ax.bar(names, values, color=[GREEN if n == chosen else GREY for n in names])
-158          for x, v in enumerate(values):
-159              ax.text(x, v + 0.01, f"{v:.3f}", ha="center", fontsize=9)
-160          ax.set(ylim=(0, 1), title=title, ylabel="cross-validation F1")
-161      fig.suptitle("Why these choices (green = chosen, best cross-validation F1)"); fig.tight_layout()
-162      fig.savefig(f"{FIG}/choices.png", dpi=150); plt.close(fig)
+ 32  def compare_subjects(por, mat):
+ 33      """Portuguese vs Maths: sizes, failure rates, zero grades, overlap. Returns the numbers."""
+ 34      summary = {}
+ 35      for name, d in [("Portuguese", por), ("Maths", mat)]:
+ 36          summary[name] = {"rows": len(d), "columns": d.shape[1] - 1, "at_risk": int(d.at_risk.sum()),
+ 37                           "at_risk_share": float(d.at_risk.mean()), "G3_zero": int((d.G3 == 0).sum()),
+ 38                           "G3_zero_with_zero_absences": int(((d.G3 == 0) & (d.absences == 0)).sum()),
+ 39                           "missing_values": int(d.isna().sum().sum()), "duplicate_rows": int(d.duplicated().sum()),
+ 40                           "G2_rule_accuracy": float(((d.G2 < 10) == d.at_risk).mean()),
+ 41                           "students_per_school": d.school.value_counts().to_dict(), "G3_mean": float(d.G3.mean())}
+ 42      both = por.merge(mat, on=ID_COLUMNS, suffixes=("_por", "_mat"))
+ 43      summary["overlap"] = {"students_in_both_files": len(both),
+ 44                            "correlation_of_their_two_final_grades": float(both.G3_por.corr(both.G3_mat)),
+ 45                            "fail_both": int(((both.G3_por < 10) & (both.G3_mat < 10)).sum()),
+ 46                            "fail_maths_only": int(((both.G3_por >= 10) & (both.G3_mat < 10)).sum()),
+ 47                            "fail_portuguese_only": int(((both.G3_por < 10) & (both.G3_mat >= 10)).sum())}
+ 48      return summary
 ```
 
-**Lines 164–169.** Graph 5: the information score of the top 20 columns (the kept ones in green).
+**Lines 51–64.** On the training students: the correlation matrix of the number columns, the variance inflation factor (VIF = 1 / (1 − R²), from the diagonal of the inverse correlation matrix), strongly correlated pairs, each column's correlation with failing, the address-by-G2 table, and the school profile (rural share, mother's education, internet, fail rate).
 
 ```python
-164      # 5. Information score of every column (top 20); green = kept
-165      info = sorted(report["info_scores"].items(), key=lambda kv: kv[1])[-20:]
-166      fig, ax = plt.subplots(figsize=(6, 5.5))
-167      ax.barh([c for c, _ in info], [v for _, v in info], color=[GREEN if c in report["kept_columns"] else GREY for c, _ in info])
-168      ax.set(xlabel="information score (mutual information with pass / at risk)", title="Which columns tell us most (green = kept)")
-169      fig.tight_layout(); fig.savefig(f"{FIG}/feature_scores.png", dpi=150); plt.close(fig)
+ 51  def relationships(train):
+ 52      """Correlations between the number columns, and the variance inflation factor (VIF) for multicollinearity."""
+ 53      corr = train[NUMERIC + ["G3"]].corr()
+ 54      vif = np.diag(np.linalg.inv(train[NUMERIC].corr().to_numpy()))  # VIF = 1 / (1 - R^2) for each column
+ 55      return {"vif": dict(zip(NUMERIC, vif.tolist())),
+ 56              "strong_pairs": [[a, b, float(corr.loc[a, b])] for i, a in enumerate(NUMERIC) for b in NUMERIC[i + 1:]
+ 57                               if abs(corr.loc[a, b]) >= 0.4],
+ 58              "correlation_with_at_risk": train[NUMERIC].corrwith(train.at_risk).to_dict(),
+ 59              "address_same_G2": train.pivot_table(index=pd.cut(train.G2, [-1, 8, 9, 10, 20]).astype(str), columns="address",
+ 60                                                   values="at_risk", aggfunc="mean", observed=True).to_dict(),
+ 61              "school_profile": {"rural_share": train.groupby("school").address.apply(lambda a: (a == "R").mean()).to_dict(),
+ 62                                 "mother_education_mean": train.groupby("school").Medu.mean().to_dict(),
+ 63                                 "internet_share": train.groupby("school").internet.apply(lambda a: (a == "yes").mean()).to_dict(),
+ 64                                 "at_risk_share": train.groupby("school").at_risk.mean().to_dict()}}
 ```
 
-**Lines 172–173.** Runs `main()` when you type `python -m src.train`.
+**Lines 67–73.** Runs everything when you type `python -m src.eda` and saves the numbers to `results/eda_summary.json`.
 
 ```python
-172  if __name__ == "__main__":
-173      main()
+ 67  if __name__ == "__main__":
+ 68      data = load_data()
+ 69      audit(data)
+ 70      summary = {"subjects": compare_subjects(data, load_data("data/student-mat.csv")), **relationships(split(data)[0])}
+ 71      with open("results/eda_summary.json", "w") as f:
+ 72          json.dump(summary, f, indent=2, default=float)
+ 73      print("Numbers saved to results/eda_summary.json")
 ```
 
-## `src/eda.py` (138 lines)
-
-*Exploratory data analysis: checks the data and saves 5 graphs.*
-
-**Lines 1–4.** The file's description.
-
-```python
-  1  """Exploratory data analysis (EDA): checks the data and saves 5 graphs to results/figures/.
-  2  
-  3  Run:  python -m src.eda
-  4  """
-```
-
-**Lines 5–17.** Graph library (Agg = save graphs to files), json, numpy, pandas and our data functions.
-
-```python
-  5  import matplotlib
-  6  
-  7  matplotlib.use("Agg")
-  8  import matplotlib.pyplot as plt
-  9  
- 10  import json
- 11  
- 12  import numpy as np
- 13  import pandas as pd
- 14  
- 15  from src.data import CATEGORICAL, NUMERIC, load_data, split
- 16  
- 17  FIG = "results/figures"
-```
-
-**Lines 20–30.** Prints the checks: size, missing values, duplicates, the share of failing students, the students with G3 = 0, how closely G1 and G2 follow G3, how accurate the simple rule 'pass if G2 ≥ 10' is, and how skewed absences are.
-
-```python
- 20  def audit(df):
- 21      print("Shape:", df.shape)
- 22      print("Missing values:", int(df.isna().sum().sum()))
- 23      print("Duplicate rows:", int(df.duplicated().sum()))
- 24      print("At-risk (G3 < 10) share:", f"{df.at_risk.mean():.1%}", "-> majority-class accuracy would be", f"{1 - df.at_risk.mean():.1%}")
- 25      zero = df[df.G3 == 0]
- 26      print(f"G3 == 0: {len(zero)} students; with zero absences: {(zero.absences == 0).sum()} "
- 27            f"(vs {(df.absences == 0).mean():.1%} of all students) -> likely dropped out / missed the final exam")
- 28      print("Correlation with G3:", df[["G1", "G2"]].corrwith(df.G3).round(3).to_dict())
- 29      print("'Pass if G2 >= 10' rule accuracy:", f"{((df.G2 < 10) == df.at_risk).mean():.1%}")
- 30      print("Absences skew:", round(df.absences.skew(), 2), "max:", df.absences.max())
-```
-
-**Lines 33–71.** Draws 5 graphs: (1) how many students got each final grade, (2) G2 against G3, (3) correlation of each number column with G3, (4) fail rate by category, (5) absences.
-
-```python
- 33  def figures(df):
- 34      # 1. Target: G3 distribution with pass threshold
- 35      fig, ax = plt.subplots(figsize=(7, 4))
- 36      ax.bar(*zip(*df.G3.value_counts().sort_index().items()), color=["#eb6834" if g < 10 else "#2a78d6" for g in sorted(df.G3.unique())])
- 37      ax.axvline(9.5, color="grey", ls="--")
- 38      ax.set(xlabel="Final grade G3 (0-20)", ylabel="Students", title="G3 distribution (orange = at risk, G3 < 10)")
- 39      fig.tight_layout(); fig.savefig(f"{FIG}/g3_distribution.png", dpi=150); plt.close(fig)
- 40  
- 41      # 2. G2 vs G3: the 2nd period grade almost decides the final grade
- 42      fig, ax = plt.subplots(figsize=(5, 5))
- 43      ax.scatter(df.G2, df.G3, alpha=0.3, s=15, color="#2a78d6")
- 44      zero = df[df.G3 == 0]
- 45      ax.scatter(zero.G2, zero.G3, s=25, color="#eb6834", label="G3 = 0 (likely dropout)")
- 46      ax.set(xlabel="G2 (second period)", ylabel="G3 (final)", title=f"G2 vs G3, r = {df.G2.corr(df.G3):.2f}")
- 47      ax.legend(); fig.tight_layout(); fig.savefig(f"{FIG}/g2_vs_g3.png", dpi=150); plt.close(fig)
- 48  
- 49      # 3. Spearman correlation of every numeric feature with G3 (rank-based, fine for ordinal scales)
- 50      corr = df[NUMERIC].corrwith(df.G3, method="spearman").sort_values()
- 51      fig, ax = plt.subplots(figsize=(6, 5))
- 52      ax.barh(corr.index, corr.values, color=["#eb6834" if v < 0 else "#2a78d6" for v in corr.values])
- 53      ax.set(xlabel="Spearman correlation with G3", title="Numeric features vs final grade")
- 54      fig.tight_layout(); fig.savefig(f"{FIG}/correlations.png", dpi=150); plt.close(fig)
- 55  
- 56      # 4. At-risk rate for each categorical feature (largest gaps first)
- 57      gaps = {c: df.groupby(c).at_risk.mean() for c in CATEGORICAL}
- 58      order = sorted(gaps, key=lambda c: gaps[c].max() - gaps[c].min(), reverse=True)[:8]
- 59      fig, axes = plt.subplots(2, 4, figsize=(12, 5), sharey=True)
- 60      for ax, c in zip(axes.flat, order):
- 61          ax.bar(gaps[c].index.astype(str), gaps[c].values * 100, color="#2a78d6")
- 62          ax.set_title(c); ax.tick_params(axis="x", rotation=45)
- 63      axes[0, 0].set_ylabel("% at risk"); axes[1, 0].set_ylabel("% at risk")
- 64      fig.suptitle("At-risk rate by category (8 largest gaps)"); fig.tight_layout()
- 65      fig.savefig(f"{FIG}/risk_by_category.png", dpi=150); plt.close(fig)
- 66  
- 67      # 5. Absences: heavy right tail, but real students, so kept
- 68      fig, ax = plt.subplots(figsize=(6, 3.5))
- 69      ax.hist(df.absences, bins=32, color="#2a78d6")
- 70      ax.set(xlabel="Absences", ylabel="Students", title=f"Absences (skew {df.absences.skew():.1f})")
- 71      fig.tight_layout(); fig.savefig(f"{FIG}/absences.png", dpi=150); plt.close(fig)
-```
-
-**Lines 74–76.** The 13 personal columns used to find students who appear in both the Portuguese and Maths files (the same method as the dataset authors' R script).
-
-```python
- 74  # The 13 columns the dataset authors' R script uses to match students who appear in both subject files.
- 75  ID_COLUMNS = ["school", "sex", "age", "address", "famsize", "Pstatus", "Medu", "Fedu", "Mjob", "Fjob", "reason",
- 76                "nursery", "internet"]
-```
-
-**Lines 79–103.** Portuguese vs Maths: rows, failing students, G3 = 0, missing values, duplicates, how good the G2 rule is, students per school. Then the overlap: merge the two files on the 13 columns (382 matches), how well the same students' two final grades agree (correlation 0.48), and who fails which subject. Saves the side-by-side grade graph.
-
-```python
- 79  def compare_subjects(por, mat):
- 80      """Portuguese vs Maths: sizes, failure rates, zero grades, overlap. Saves a figure and returns the numbers."""
- 81      summary = {}
- 82      for name, d in [("Portuguese", por), ("Maths", mat)]:
- 83          summary[name] = {"rows": len(d), "columns": d.shape[1] - 1, "at_risk": int(d.at_risk.sum()),
- 84                           "at_risk_share": float(d.at_risk.mean()), "G3_zero": int((d.G3 == 0).sum()),
- 85                           "G3_zero_with_zero_absences": int(((d.G3 == 0) & (d.absences == 0)).sum()),
- 86                           "missing_values": int(d.isna().sum().sum()), "duplicate_rows": int(d.duplicated().sum()),
- 87                           "G2_rule_accuracy": float(((d.G2 < 10) == d.at_risk).mean()),
- 88                           "students_per_school": d.school.value_counts().to_dict(), "G3_mean": float(d.G3.mean())}
- 89      both = por.merge(mat, on=ID_COLUMNS, suffixes=("_por", "_mat"))
- 90      summary["overlap"] = {"students_in_both_files": len(both),
- 91                            "correlation_of_their_two_final_grades": float(both.G3_por.corr(both.G3_mat)),
- 92                            "fail_both": int(((both.G3_por < 10) & (both.G3_mat < 10)).sum()),
- 93                            "fail_maths_only": int(((both.G3_por >= 10) & (both.G3_mat < 10)).sum()),
- 94                            "fail_portuguese_only": int(((both.G3_por < 10) & (both.G3_mat >= 10)).sum())}
- 95      fig, axes = plt.subplots(1, 2, figsize=(11, 3.6))
- 96      for ax, (name, d, colour) in zip(axes, [("Portuguese", por, "#16a34a"), ("Maths", mat, "#a1a1aa")]):
- 97          counts = d.G3.value_counts().sort_index()
- 98          ax.bar(counts.index, counts.values, color=["#ea580c" if g < 10 else colour for g in counts.index])
- 99          ax.axvline(9.5, color="black", ls="--", lw=1)
-100          ax.set(title=f"{name}: {len(d)} students, {d.at_risk.mean():.0%} fail, {(d.G3 == 0).sum()} with G3 = 0",
-101                 xlabel="final grade G3 (orange = at risk)", ylabel="students")
-102      fig.tight_layout(); fig.savefig(f"{FIG}/eda_subjects.png", dpi=150); plt.close(fig)
-103      return summary
-```
-
-**Lines 106–128.** On the training students: a correlation heatmap of the number columns, the variance inflation factor (VIF = 1 / (1 − R²), from the diagonal of the inverse correlation matrix), strongly correlated pairs, each column's correlation with failing, the address-by-G2 table, and the school profile (rural share, mother's education, internet, fail rate).
-
-```python
-106  def relationships(train):
-107      """Correlations between the number columns, and the variance inflation factor (VIF) for multicollinearity."""
-108      corr = train[NUMERIC + ["G3"]].corr()
-109      fig, ax = plt.subplots(figsize=(8, 7))
-110      im = ax.imshow(corr, cmap="RdBu_r", vmin=-1, vmax=1)
-111      ax.set_xticks(range(len(corr)), corr.columns, rotation=90); ax.set_yticks(range(len(corr)), corr.columns)
-112      for i in range(len(corr)):
-113          for j in range(len(corr)):
-114              if abs(corr.iloc[i, j]) >= 0.4 and i != j:
-115                  ax.text(j, i, f"{corr.iloc[i, j]:.2f}", ha="center", va="center", fontsize=7)
-116      fig.colorbar(im, shrink=0.7); ax.set_title("Correlation between number columns (training students)")
-117      fig.tight_layout(); fig.savefig(f"{FIG}/eda_correlations_heatmap.png", dpi=150); plt.close(fig)
-118      vif = np.diag(np.linalg.inv(train[NUMERIC].corr().to_numpy()))  # VIF = 1 / (1 - R^2) for each column
-119      return {"vif": dict(zip(NUMERIC, vif.tolist())),
-120              "strong_pairs": [[a, b, float(corr.loc[a, b])] for i, a in enumerate(NUMERIC) for b in NUMERIC[i + 1:]
-121                               if abs(corr.loc[a, b]) >= 0.4],
-122              "correlation_with_at_risk": train[NUMERIC].corrwith(train.at_risk).to_dict(),
-123              "address_same_G2": train.pivot_table(index=pd.cut(train.G2, [-1, 8, 9, 10, 20]).astype(str), columns="address",
-124                                                   values="at_risk", aggfunc="mean", observed=True).to_dict(),
-125              "school_profile": {"rural_share": train.groupby("school").address.apply(lambda a: (a == "R").mean()).to_dict(),
-126                                 "mother_education_mean": train.groupby("school").Medu.mean().to_dict(),
-127                                 "internet_share": train.groupby("school").internet.apply(lambda a: (a == "yes").mean()).to_dict(),
-128                                 "at_risk_share": train.groupby("school").at_risk.mean().to_dict()}}
-```
-
-**Lines 131–138.** Runs everything when you type `python -m src.eda` and saves the numbers to `results/eda_summary.json`.
-
-```python
-131  if __name__ == "__main__":
-132      data = load_data()
-133      audit(data)
-134      figures(data)
-135      summary = {"subjects": compare_subjects(data, load_data("data/student-mat.csv")), **relationships(split(data)[0])}
-136      with open("results/eda_summary.json", "w") as f:
-137          json.dump(summary, f, indent=2, default=float)
-138      print(f"Figures saved to {FIG}/, numbers to results/eda_summary.json")
-```
-
-## `src/experiments.py` (323 lines)
+## `src/experiments.py` (288 lines)
 
 *NEW experiments that check whether each decision is justified (same folds and students as src/train.py).*
 
@@ -740,7 +591,7 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
   2  
   3  Run:  python -m src.experiments            (about 10 minutes on a laptop)
   4        python -m src.experiments subjects   (Portuguese vs Maths with the same pipeline, about 3 minutes)
-  5  Writes results/experiments_extra.json and results/figures/extra_*.png.
+  5  Writes results/experiments_extra.json (figures: python -m src.figures).
   6  
   7  Protocol (identical to src/train.py): the same 519 training students and the same 5 stratified folds (FOLDS, seed 42)
   8  for every comparison; preprocessing is re-fitted inside every fold. The 130 test students are used only in the
@@ -748,7 +599,7 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
  10  """
 ```
 
-**Lines 11–38.** Keras on PyTorch, then the libraries: scipy for the statistical tests (binomial test for McNemar, chi-squared for the likelihood-ratio test), the traditional models including an SVM, and our own functions.
+**Lines 11–34.** Keras on PyTorch, then the libraries: scipy for the statistical tests (binomial test for McNemar, chi-squared for the likelihood-ratio test), the traditional models including an SVM, and our own functions.
 
 ```python
  11  import os
@@ -760,408 +611,1014 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
  17  
  18  import joblib
  19  import keras
- 20  import matplotlib
- 21  
- 22  matplotlib.use("Agg")
- 23  import matplotlib.pyplot as plt
- 24  import numpy as np
- 25  import pandas as pd
- 26  from scipy.stats import binomtest, chi2
- 27  from sklearn.dummy import DummyClassifier
- 28  from sklearn.ensemble import RandomForestClassifier
- 29  from sklearn.linear_model import LogisticRegression
- 30  from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score
- 31  from sklearn.model_selection import GridSearchCV
- 32  from sklearn.pipeline import Pipeline
- 33  from sklearn.svm import SVC
- 34  from sklearn.tree import DecisionTreeClassifier
- 35  
- 36  from src.data import CATEGORICAL, FEATURES, NUMERIC, SEED, load_data, make_preprocessor, split
- 37  from src.model import build_model, predict_at_risk, train_model
- 38  from src.train import FOLDS
+ 20  import numpy as np
+ 21  import pandas as pd
+ 22  from scipy.stats import binomtest, chi2
+ 23  from sklearn.dummy import DummyClassifier
+ 24  from sklearn.ensemble import RandomForestClassifier
+ 25  from sklearn.linear_model import LogisticRegression
+ 26  from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score
+ 27  from sklearn.model_selection import GridSearchCV
+ 28  from sklearn.pipeline import Pipeline
+ 29  from sklearn.svm import SVC
+ 30  from sklearn.tree import DecisionTreeClassifier
+ 31  
+ 32  from src.data import CATEGORICAL, FEATURES, NUMERIC, SEED, load_data, make_preprocessor, split
+ 33  from src.model import build_model, predict_at_risk, train_model
+ 34  from src.train import FOLDS
 ```
 
-**Lines 40–45.** Constants: graph folder and colours, the number columns without G1/G2 (for the no-grades test), and the 13 columns used to match students across the two subject files.
+**Lines 36–39.** Constants: the number columns without G1/G2 (for the no-grades test), and the 13 columns used to match students across the two subject files.
 
 ```python
- 40  FIG = "results/figures"
- 41  GREEN, GREY = "#16a34a", "#a1a1aa"
- 42  NO_GRADES = [c for c in NUMERIC if c not in ("G1", "G2")]
- 43  # The same 13 columns the dataset authors' R script uses to find students who appear in both subject files.
- 44  ID_COLUMNS = ["school", "sex", "age", "address", "famsize", "Pstatus", "Medu", "Fedu", "Mjob", "Fjob", "reason",
- 45                "nursery", "internet"]
+ 36  NO_GRADES = [c for c in NUMERIC if c not in ("G1", "G2")]
+ 37  # The same 13 columns the dataset authors' R script uses to find students who appear in both subject files.
+ 38  ID_COLUMNS = ["school", "sex", "age", "address", "famsize", "Pstatus", "Medu", "Fedu", "Mjob", "Fjob", "reason",
+ 39                "nursery", "internet"]
 ```
 
-**Lines 48–53.** All metrics from true labels and probabilities: accuracy, precision, recall, F1, macro-F1 (average F1 of both classes) and ROC-AUC (how well probabilities rank failing students above passing ones).
+**Lines 42–47.** All metrics from true labels and probabilities: accuracy, precision, recall, F1, macro-F1 (average F1 of both classes) and ROC-AUC (how well probabilities rank failing students above passing ones).
 
 ```python
- 48  def all_scores(y, p):
- 49      """Scores from true labels y and predicted probabilities p (AT RISK if p >= 0.5)."""
- 50      yhat = (np.asarray(p) >= 0.5).astype(int)
- 51      return {"accuracy": accuracy_score(y, yhat), "precision": precision_score(y, yhat, zero_division=0),
- 52              "recall": recall_score(y, yhat), "f1": f1_score(y, yhat), "macro_f1": f1_score(y, yhat, average="macro"),
- 53              "roc_auc": roc_auc_score(y, p)}
+ 42  def all_scores(y, p):
+ 43      """Scores from true labels y and predicted probabilities p (AT RISK if p >= 0.5)."""
+ 44      yhat = (np.asarray(p) >= 0.5).astype(int)
+ 45      return {"accuracy": accuracy_score(y, yhat), "precision": precision_score(y, yhat, zero_division=0),
+ 46              "recall": recall_score(y, yhat), "f1": f1_score(y, yhat), "macro_f1": f1_score(y, yhat, average="macro"),
+ 47              "roc_auc": roc_auc_score(y, p)}
 ```
 
-**Lines 56–58.** Mean and standard deviation of each metric over the 5 folds.
+**Lines 50–52.** Mean and standard deviation of each metric over the 5 folds.
 
 ```python
- 56  def summarise(folds):
- 57      df = pd.DataFrame(folds)
- 58      return {"mean": df.mean().to_dict(), "std": df.std(ddof=1).to_dict()}
+ 50  def summarise(folds):
+ 51      df = pd.DataFrame(folds)
+ 52      return {"mean": df.mean().to_dict(), "std": df.std(ddof=1).to_dict()}
 ```
 
-**Lines 61–73.** 5-fold cross-validation of the network with all metrics; preprocessing re-fitted in every fold; optional column lists for the no-grades test.
+**Lines 55–67.** 5-fold cross-validation of the network with all metrics; preprocessing re-fitted in every fold; optional column lists for the no-grades test.
 
 ```python
- 61  def cv_dnn(train, settings, k=5, numeric=NUMERIC, categorical=CATEGORICAL):
- 62      """5-fold CV of the Keras network with all metrics (mean and standard deviation over the folds)."""
- 63      folds = []
- 64      for fit_rows, check_rows in FOLDS.split(train, train.at_risk):
- 65          part, check = train.iloc[fit_rows], train.iloc[check_rows]
- 66          prep = make_preprocessor(k, numeric, categorical).fit(part, part.at_risk)
- 67          net = build_model(prep.transform(part).shape[1], **settings)
- 68          train_model(net, prep.transform(part), part.at_risk.to_numpy())
- 69          folds.append(all_scores(check.at_risk, predict_at_risk(net, prep.transform(check))))
- 70      out = summarise(folds)
- 71      print(f"  {settings} k={k} -> CV F1 {out['mean']['f1']:.3f} ± {out['std']['f1']:.3f}, "
- 72            f"acc {out['mean']['accuracy']:.3f}, recall {out['mean']['recall']:.3f}", flush=True)
- 73      return out
+ 55  def cv_dnn(train, settings, k=5, numeric=NUMERIC, categorical=CATEGORICAL):
+ 56      """5-fold CV of the Keras network with all metrics (mean and standard deviation over the folds)."""
+ 57      folds = []
+ 58      for fit_rows, check_rows in FOLDS.split(train, train.at_risk):
+ 59          part, check = train.iloc[fit_rows], train.iloc[check_rows]
+ 60          prep = make_preprocessor(k, numeric, categorical).fit(part, part.at_risk)
+ 61          net = build_model(prep.transform(part).shape[1], **settings)
+ 62          train_model(net, prep.transform(part), part.at_risk.to_numpy())
+ 63          folds.append(all_scores(check.at_risk, predict_at_risk(net, prep.transform(check))))
+ 64      out = summarise(folds)
+ 65      print(f"  {settings} k={k} -> CV F1 {out['mean']['f1']:.3f} ± {out['std']['f1']:.3f}, "
+ 66            f"acc {out['mean']['accuracy']:.3f}, recall {out['mean']['recall']:.3f}", flush=True)
+ 67      return out
 ```
 
-**Lines 76–78.** The same, but with a fixed list of input columns and no selection step: used to add one excluded input to the 5 and compare exactly.
+**Lines 70–72.** The same, but with a fixed list of input columns and no selection step: used to add one excluded input to the 5 and compare exactly.
 
 ```python
- 76  def cv_fixed(train, settings, numeric, categorical):
- 77      """CV with a FIXED list of input columns (no selection step): used for the add-one-feature checks."""
- 78      return cv_dnn(train, settings, "all", numeric, categorical)
+ 70  def cv_fixed(train, settings, numeric, categorical):
+ 71      """CV with a FIXED list of input columns (no selection step): used for the add-one-feature checks."""
+ 72      return cv_dnn(train, settings, "all", numeric, categorical)
 ```
 
-**Lines 81–94.** The traditional models with their small grids (same as src/train.py), plus an SVM with an RBF kernel (new). Each is a grid search over the same folds, choosing by F1.
+**Lines 75–88.** The traditional models with their small grids (same as src/train.py), plus an SVM with an RBF kernel (new). Each is a grid search over the same folds, choosing by F1.
 
 ```python
- 81  def traditional(k, numeric=NUMERIC, categorical=CATEGORICAL):
- 82      """The traditional models with the same small grids as src/train.py, plus an SVM (new)."""
- 83      def pipe(model):
- 84          return Pipeline([("prep", make_preprocessor(k, numeric, categorical)), ("model", model)])
- 85      return {
- 86          "Logistic regression": GridSearchCV(pipe(LogisticRegression(max_iter=2000)), {"model__C": [0.01, 0.1, 1, 10]},
- 87                                              cv=FOLDS, scoring=SCORING, refit="f1"),
- 88          "Decision tree": GridSearchCV(pipe(DecisionTreeClassifier(random_state=SEED)), {"model__max_depth": [2, 3, 5, 8]},
- 89                                        cv=FOLDS, scoring=SCORING, refit="f1"),
- 90          "Random forest": GridSearchCV(pipe(RandomForestClassifier(n_estimators=300, random_state=SEED)),
- 91                                        {"model__max_depth": [3, 6, None]}, cv=FOLDS, scoring=SCORING, refit="f1"),
- 92          "SVM (RBF kernel)": GridSearchCV(pipe(SVC(probability=True, random_state=SEED)), {"model__C": [0.1, 1, 10]},
- 93                                           cv=FOLDS, scoring=SCORING, refit="f1"),
- 94      }
+ 75  def traditional(k, numeric=NUMERIC, categorical=CATEGORICAL):
+ 76      """The traditional models with the same small grids as src/train.py, plus an SVM (new)."""
+ 77      def pipe(model):
+ 78          return Pipeline([("prep", make_preprocessor(k, numeric, categorical)), ("model", model)])
+ 79      return {
+ 80          "Logistic regression": GridSearchCV(pipe(LogisticRegression(max_iter=2000)), {"model__C": [0.01, 0.1, 1, 10]},
+ 81                                              cv=FOLDS, scoring=SCORING, refit="f1"),
+ 82          "Decision tree": GridSearchCV(pipe(DecisionTreeClassifier(random_state=SEED)), {"model__max_depth": [2, 3, 5, 8]},
+ 83                                        cv=FOLDS, scoring=SCORING, refit="f1"),
+ 84          "Random forest": GridSearchCV(pipe(RandomForestClassifier(n_estimators=300, random_state=SEED)),
+ 85                                        {"model__max_depth": [3, 6, None]}, cv=FOLDS, scoring=SCORING, refit="f1"),
+ 86          "SVM (RBF kernel)": GridSearchCV(pipe(SVC(probability=True, random_state=SEED)), {"model__C": [0.1, 1, 10]},
+ 87                                           cv=FOLDS, scoring=SCORING, refit="f1"),
+ 88      }
 ```
 
-**Lines 97–98.** The six metrics the grid searches record.
+**Lines 91–92.** The six metrics the grid searches record.
 
 ```python
- 97  SCORING = {"accuracy": "accuracy", "precision": "precision", "recall": "recall", "f1": "f1", "macro_f1": "f1_macro",
- 98             "roc_auc": "roc_auc"}
+ 91  SCORING = {"accuracy": "accuracy", "precision": "precision", "recall": "recall", "f1": "f1", "macro_f1": "f1_macro",
+ 92             "roc_auc": "roc_auc"}
 ```
 
-**Lines 101–105.** Reads the cross-validation scores of the best setting from a finished grid search.
+**Lines 95–99.** Reads the cross-validation scores of the best setting from a finished grid search.
 
 ```python
-101  def search_cv(search):
-102      i = search.best_index_
-103      return {"mean": {m: float(search.cv_results_[f"mean_test_{m}"][i]) for m in SCORING},
-104              "std": {m: float(search.cv_results_[f"std_test_{m}"][i]) for m in SCORING},
-105              "setting": str(search.best_params_)}
+ 95  def search_cv(search):
+ 96      i = search.best_index_
+ 97      return {"mean": {m: float(search.cv_results_[f"mean_test_{m}"][i]) for m in SCORING},
+ 98              "std": {m: float(search.cv_results_[f"std_test_{m}"][i]) for m in SCORING},
+ 99              "setting": str(search.best_params_)}
 ```
 
-**Lines 108–110.** A score for the one-line rule 'AT RISK if G2 < 10': at least 0.5 exactly when G2 < 10, and higher for lower G2, so ROC-AUC can be computed.
+**Lines 102–104.** A score for the one-line rule 'AT RISK if G2 < 10': at least 0.5 exactly when G2 < 10, and higher for lower G2, so ROC-AUC can be computed.
 
 ```python
-108  def rule_score(g2):
-109      """A score for the rule: 0.5 or more exactly when G2 < 10, and higher for lower G2 (so ROC-AUC can be computed)."""
-110      return np.clip((19.5 - np.asarray(g2, dtype=float)) / 19.5, 0, 1)
+102  def rule_score(g2):
+103      """A score for the rule: 0.5 or more exactly when G2 < 10, and higher for lower G2 (so ROC-AUC can be computed)."""
+104      return np.clip((19.5 - np.asarray(g2, dtype=float)) / 19.5, 0, 1)
 ```
 
-**Lines 113–116.** Scores the rule on the same folds (it learns nothing).
+**Lines 107–110.** Scores the rule on the same folds (it learns nothing).
 
 ```python
-113  def rule_cv(train):
-114      """The one-line rule 'AT RISK if G2 < 10', scored on the same folds (it learns nothing)."""
-115      folds = [all_scores(train.at_risk.iloc[c], rule_score(train.G2.iloc[c])) for _, c in FOLDS.split(train, train.at_risk)]
-116      return summarise(folds)
+107  def rule_cv(train):
+108      """The one-line rule 'AT RISK if G2 < 10', scored on the same folds (it learns nothing)."""
+109      folds = [all_scores(train.at_risk.iloc[c], rule_score(train.G2.iloc[c])) for _, c in FOLDS.split(train, train.at_risk)]
+110      return summarise(folds)
 ```
 
-**Lines 119–123.** Exact McNemar test: counts the students only the DNN gets right and only the other model gets right. If the models were equally good, each such student is a coin flip, so p comes from a two-sided binomial test.
+**Lines 113–117.** Exact McNemar test: counts the students only the DNN gets right and only the other model gets right. If the models were equally good, each such student is a coin flip, so p comes from a two-sided binomial test.
 
 ```python
-119  def mcnemar(y, a, b):
-120      """Exact McNemar test: on how many students is only A right, and only B right? p < 0.05 = real difference."""
-121      a_only, b_only = int(((a == y) & (b != y)).sum()), int(((a != y) & (b == y)).sum())
-122      p = binomtest(min(a_only, b_only), a_only + b_only, 0.5).pvalue if a_only + b_only else 1.0
-123      return {"only_dnn_right": a_only, "only_other_right": b_only, "p_value": p}
+113  def mcnemar(y, a, b):
+114      """Exact McNemar test: on how many students is only A right, and only B right? p < 0.05 = real difference."""
+115      a_only, b_only = int(((a == y) & (b != y)).sum()), int(((a != y) & (b == y)).sum())
+116      p = binomtest(min(a_only, b_only), a_only + b_only, 0.5).pvalue if a_only + b_only else 1.0
+117      return {"only_dnn_right": a_only, "only_other_right": b_only, "p_value": p}
 ```
 
-**Lines 126–129.** Fits an unpenalised logistic regression and returns its log-likelihood: how probable the true labels are under the model.
+**Lines 120–123.** Fits an unpenalised logistic regression and returns its log-likelihood: how probable the true labels are under the model.
 
 ```python
-126  def log_likelihood(X, y):
-127      model = LogisticRegression(penalty=None, max_iter=5000).fit(X, y)
-128      p = np.clip(model.predict_proba(X)[:, 1], 1e-12, 1 - 1e-12)
-129      return float(np.sum(y * np.log(p) + (1 - y) * np.log(1 - p)))
+120  def log_likelihood(X, y):
+121      model = LogisticRegression(penalty=None, max_iter=5000).fit(X, y)
+122      p = np.clip(model.predict_proba(X)[:, 1], 1e-12, 1 - 1e-12)
+123      return float(np.sum(y * np.log(p) + (1 - y) * np.log(1 - p)))
 ```
 
-**Lines 132–138.** Likelihood-ratio test: does adding `extra` columns (e.g. address) make a logistic model fit significantly better? Statistic = 2 × (log-likelihood with − without), compared with a chi-squared distribution.
+**Lines 126–132.** Likelihood-ratio test: does adding `extra` columns (e.g. address) make a logistic model fit significantly better? Statistic = 2 × (log-likelihood with − without), compared with a chi-squared distribution.
 
 ```python
-132  def likelihood_ratio(train, base, extra):
-133      """Does adding `extra` columns improve a logistic model that already has `base`? (likelihood-ratio test)"""
-134      X0 = pd.get_dummies(train[base], drop_first=True).astype(float)
-135      X1 = pd.get_dummies(train[base + extra], drop_first=True).astype(float)
-136      stat = 2 * (log_likelihood(X1, train.at_risk) - log_likelihood(X0, train.at_risk))
-137      dof = X1.shape[1] - X0.shape[1]
-138      return {"statistic": stat, "extra_parameters": dof, "p_value": float(chi2.sf(stat, dof))}
+126  def likelihood_ratio(train, base, extra):
+127      """Does adding `extra` columns improve a logistic model that already has `base`? (likelihood-ratio test)"""
+128      X0 = pd.get_dummies(train[base], drop_first=True).astype(float)
+129      X1 = pd.get_dummies(train[base + extra], drop_first=True).astype(float)
+130      stat = 2 * (log_likelihood(X1, train.at_risk) - log_likelihood(X0, train.at_risk))
+131      dof = X1.shape[1] - X0.shape[1]
+132      return {"statistic": stat, "extra_parameters": dof, "p_value": float(chi2.sf(stat, dof))}
 ```
 
-**Lines 141–146.** Runs every experiment and saves the results.
+**Lines 135–140.** Runs every experiment and saves the results.
 
 ```python
-141  def main():
-142      start = time.time()
-143      train, test = split(load_data())
-144      report = json.load(open("results/results.json"))
-145      final = report["settings"] | {"hidden": tuple(report["settings"]["hidden"])}
-146      out = {"protocol": "5-fold stratified CV (seed 42) on the 519 training students; test set only in 'final_test'."}
+135  def main():
+136      start = time.time()
+137      train, test = split(load_data())
+138      report = json.load(open("results/results.json"))
+139      final = report["settings"] | {"hidden": tuple(report["settings"]["hidden"])}
+140      out = {"protocol": "5-fold stratified CV (seed 42) on the 519 training students; test set only in 'final_test'."}
 ```
 
-**Lines 148–149.** 1. Reproduce the app's settings with seed 42 (CV F1 0.767), then 4 more seeds to measure luck (average 0.738 ± 0.022).
+**Lines 142–143.** 1. Reproduce the app's settings with seed 42 (CV F1 0.767), then 4 more seeds to measure luck (average 0.738 ± 0.022).
 
 ```python
-148      print("1. reproduce the chosen network, then 4 more random seeds (how much is just luck?)")
-149      out["seeds"] = {str(s): cv_dnn(train, final | {"seed": s}) for s in [42, 0, 1, 2, 3]}
+142      print("1. reproduce the chosen network, then 4 more random seeds (how much is just luck?)")
+143      out["seeds"] = {str(s): cv_dnn(train, final | {"seed": s}) for s in [42, 0, 1, 2, 3]}
 ```
 
-**Lines 151–164.** 2–6. Change one setting at a time from the app's settings: dropout (0, 0.2, 0.6), hidden layers (8; 16; 32-16; 64-32; 16-8-4), optimizer (SGD, SGD with momentum, RMSprop), activation (tanh, sigmoid), number of inputs (10, 20, all).
+**Lines 145–158.** 2–6. Change one setting at a time from the app's settings: dropout (0, 0.2, 0.6), hidden layers (8; 16; 32-16; 64-32; 16-8-4), optimizer (SGD, SGD with momentum, RMSprop), activation (tanh, sigmoid), number of inputs (10, 20, all).
 
 ```python
-151      print("2. dropout"); out["dropout"] = {"0.4": out["seeds"]["42"]}
-152      out["dropout"] |= {str(d): cv_dnn(train, final | {"dropout": d}) for d in [0.0, 0.2, 0.6]}
+145      print("2. dropout"); out["dropout"] = {"0.4": out["seeds"]["42"]}
+146      out["dropout"] |= {str(d): cv_dnn(train, final | {"dropout": d}) for d in [0.0, 0.2, 0.6]}
+147  
+148      print("3. hidden layers"); out["hidden"] = {"16-8": out["seeds"]["42"]}
+149      out["hidden"] |= {"-".join(map(str, h)): cv_dnn(train, final | {"hidden": h}) for h in [(8,), (16,), (32, 16), (64, 32), (16, 8, 4)]}
+150  
+151      print("4. optimizers"); out["optimizer"] = {"adam": out["seeds"]["42"]}
+152      out["optimizer"] |= {o: cv_dnn(train, final | {"optimizer": o}) for o in ["sgd", "sgd_momentum", "rmsprop"]}
 153  
-154      print("3. hidden layers"); out["hidden"] = {"16-8": out["seeds"]["42"]}
-155      out["hidden"] |= {"-".join(map(str, h)): cv_dnn(train, final | {"hidden": h}) for h in [(8,), (16,), (32, 16), (64, 32), (16, 8, 4)]}
+154      print("5. activations"); out["activation"] = {"relu": out["seeds"]["42"]}
+155      out["activation"] |= {a: cv_dnn(train, final | {"activation": a}) for a in ["tanh", "sigmoid"]}
 156  
-157      print("4. optimizers"); out["optimizer"] = {"adam": out["seeds"]["42"]}
-158      out["optimizer"] |= {o: cv_dnn(train, final | {"optimizer": o}) for o in ["sgd", "sgd_momentum", "rmsprop"]}
-159  
-160      print("5. activations"); out["activation"] = {"relu": out["seeds"]["42"]}
-161      out["activation"] |= {a: cv_dnn(train, final | {"activation": a}) for a in ["tanh", "sigmoid"]}
-162  
-163      print("6. number of inputs, with the final settings"); out["features"] = {"5": out["seeds"]["42"]}
-164      out["features"] |= {str(k): cv_dnn(train, final, k) for k in [10, 20, "all"]}
+157      print("6. number of inputs, with the final settings"); out["features"] = {"5": out["seeds"]["42"]}
+158      out["features"] |= {str(k): cv_dnn(train, final, k) for k in [10, 20, "all"]}
 ```
 
-**Lines 166–173.** 7. Without G1 and G2: the network with the top 5 or all non-grade inputs, logistic regression and random forest on all non-grade inputs, and always-pass.
+**Lines 160–167.** 7. Without G1 and G2: the network with the top 5 or all non-grade inputs, logistic regression and random forest on all non-grade inputs, and always-pass.
 
 ```python
-166      print("7. without the grades G1 and G2")
-167      out["no_grades"] = {"DNN, top 5 non-grade inputs": cv_dnn(train, final, 5, NO_GRADES, CATEGORICAL),
-168                          "DNN, all non-grade inputs": cv_dnn(train, final, "all", NO_GRADES, CATEGORICAL)}
-169      for name, search in traditional("all", NO_GRADES, CATEGORICAL).items():
-170          if name in ("Logistic regression", "Random forest"):
-171              out["no_grades"][f"{name}, all non-grade inputs"] = search_cv(search.fit(train, train.at_risk))
-172      out["no_grades"]["Always 'pass'"] = summarise([all_scores(train.at_risk.iloc[c], np.zeros(len(c)))
-173                                                      for _, c in FOLDS.split(train, train.at_risk)])
+160      print("7. without the grades G1 and G2")
+161      out["no_grades"] = {"DNN, top 5 non-grade inputs": cv_dnn(train, final, 5, NO_GRADES, CATEGORICAL),
+162                          "DNN, all non-grade inputs": cv_dnn(train, final, "all", NO_GRADES, CATEGORICAL)}
+163      for name, search in traditional("all", NO_GRADES, CATEGORICAL).items():
+164          if name in ("Logistic regression", "Random forest"):
+165              out["no_grades"][f"{name}, all non-grade inputs"] = search_cv(search.fit(train, train.at_risk))
+166      out["no_grades"]["Always 'pass'"] = summarise([all_scores(train.at_risk.iloc[c], np.zeros(len(c)))
+167                                                      for _, c in FOLDS.split(train, train.at_risk)])
 ```
 
-**Lines 175–180.** 8. The 5 inputs as a fixed list, then the 5 plus address, absences, studytime or sex.
+**Lines 169–174.** 8. The 5 inputs as a fixed list, then the 5 plus address, absences, studytime or sex.
 
 ```python
-175      print("8. add one excluded input to the 5 (fixed columns, no selection step)")
-176      base_num, base_cat = ["G1", "G2", "failures"], ["school", "higher"]
-177      out["add_one"] = {"the 5 inputs": cv_fixed(train, final, base_num, base_cat)}
-178      for f in ["address", "absences", "studytime", "sex"]:
-179          num, cat = (base_num + [f], base_cat) if f in NUMERIC else (base_num, base_cat + [f])
-180          out["add_one"][f"+ {f}"] = cv_fixed(train, final, num, cat)
+169      print("8. add one excluded input to the 5 (fixed columns, no selection step)")
+170      base_num, base_cat = ["G1", "G2", "failures"], ["school", "higher"]
+171      out["add_one"] = {"the 5 inputs": cv_fixed(train, final, base_num, base_cat)}
+172      for f in ["address", "absences", "studytime", "sex"]:
+173          num, cat = (base_num + [f], base_cat) if f in NUMERIC else (base_num, base_cat + [f])
+174          out["add_one"][f"+ {f}"] = cv_fixed(train, final, num, cat)
 ```
 
-**Lines 182–188.** 9. Address tests on the training students: raw fail rates, likelihood-ratio tests next to G2 alone and next to the 5 inputs, share of rural students at MS, mean G2 by address.
+**Lines 176–182.** 9. Address tests on the training students: raw fail rates, likelihood-ratio tests next to G2 alone and next to the 5 inputs, share of rural students at MS, mean G2 by address.
 
 ```python
-182      print("9. address: does it add anything once grades are known? (likelihood-ratio tests on training students)")
-183      out["address_tests"] = {
-184          "raw at-risk rate": train.groupby("address").at_risk.mean().to_dict(),
-185          "G2 alone + address": likelihood_ratio(train, ["G2"], ["address"]),
-186          "the 5 inputs + address": likelihood_ratio(train, ["G1", "G2", "failures", "school", "higher"], ["address"]),
-187          "share of rural students at MS": float((train[train.address == "R"].school == "MS").mean()),
-188          "mean G2 rural / urban": train.groupby("address").G2.mean().to_dict()}
+176      print("9. address: does it add anything once grades are known? (likelihood-ratio tests on training students)")
+177      out["address_tests"] = {
+178          "raw at-risk rate": train.groupby("address").at_risk.mean().to_dict(),
+179          "G2 alone + address": likelihood_ratio(train, ["G2"], ["address"]),
+180          "the 5 inputs + address": likelihood_ratio(train, ["G1", "G2", "failures", "school", "higher"], ["address"]),
+181          "share of rural students at MS": float((train[train.address == "R"].school == "MS").mean()),
+182          "mean G2 rural / urban": train.groupby("address").G2.mean().to_dict()}
 ```
 
-**Lines 190–195.** 10. Cross-validation of every model on the same folds: the DNN, the G2 rule, logistic regression, decision tree, random forest, SVM, always-pass.
+**Lines 184–189.** 10. Cross-validation of every model on the same folds: the DNN, the G2 rule, logistic regression, decision tree, random forest, SVM, always-pass.
 
 ```python
-190      print("10. cross-validation of every model (same folds)")
-191      out["models_cv"] = {"DNN (app settings)": out["seeds"]["42"], "Rule: AT RISK if G2 < 10": rule_cv(train)}
-192      searches = traditional(report["k"])
-193      for name, search in searches.items():
-194          out["models_cv"][name] = search_cv(search.fit(train, train.at_risk))
-195      out["models_cv"]["Always 'pass'"] = out["no_grades"]["Always 'pass'"]
+184      print("10. cross-validation of every model (same folds)")
+185      out["models_cv"] = {"DNN (app settings)": out["seeds"]["42"], "Rule: AT RISK if G2 < 10": rule_cv(train)}
+186      searches = traditional(report["k"])
+187      for name, search in searches.items():
+188          out["models_cv"][name] = search_cv(search.fit(train, train.at_risk))
+189      out["models_cv"]["Always 'pass'"] = out["no_grades"]["Always 'pass'"]
 ```
 
-**Lines 197–210.** 11. Final test (130 students): the saved app model, the rule and every traditional model, each with a confusion matrix and a McNemar test against the DNN.
+**Lines 191–204.** 11. Final test (130 students): the saved app model, the rule and every traditional model, each with a confusion matrix and a McNemar test against the DNN.
 
 ```python
-197      print("11. final test: every model once on the 130 test students")
-198      prep = joblib.load("models/preprocessor.joblib")
-199      app_net = keras.models.load_model("models/dnn.keras")
-200      y = test.at_risk.to_numpy()
-201      p_dnn = predict_at_risk(app_net, prep.transform(test[FEATURES]))
-202      dnn_pred = (p_dnn >= 0.5).astype(int)
-203      out["final_test"] = {"DNN (saved app model)": all_scores(y, p_dnn) | {"confusion": confusion_matrix(y, dnn_pred).tolist()}}
-204      p_rule = rule_score(test.G2)
-205      out["final_test"]["Rule: AT RISK if G2 < 10"] = all_scores(y, p_rule) | {"mcnemar_vs_dnn": mcnemar(y, dnn_pred, (p_rule >= 0.5).astype(int))}
-206      for name, search in searches.items():
-207          p = search.predict_proba(test)[:, 1]
-208          out["final_test"][name] = all_scores(y, p) | {"confusion": confusion_matrix(y, (p >= 0.5).astype(int)).tolist(),
-209                                                        "mcnemar_vs_dnn": mcnemar(y, dnn_pred, (p >= 0.5).astype(int))}
-210      out["final_test"]["Always 'pass'"] = all_scores(y, np.zeros(len(y)))
+191      print("11. final test: every model once on the 130 test students")
+192      prep = joblib.load("models/preprocessor.joblib")
+193      app_net = keras.models.load_model("models/dnn.keras")
+194      y = test.at_risk.to_numpy()
+195      p_dnn = predict_at_risk(app_net, prep.transform(test[FEATURES]))
+196      dnn_pred = (p_dnn >= 0.5).astype(int)
+197      out["final_test"] = {"DNN (saved app model)": all_scores(y, p_dnn) | {"confusion": confusion_matrix(y, dnn_pred).tolist()}}
+198      p_rule = rule_score(test.G2)
+199      out["final_test"]["Rule: AT RISK if G2 < 10"] = all_scores(y, p_rule) | {"mcnemar_vs_dnn": mcnemar(y, dnn_pred, (p_rule >= 0.5).astype(int))}
+200      for name, search in searches.items():
+201          p = search.predict_proba(test)[:, 1]
+202          out["final_test"][name] = all_scores(y, p) | {"confusion": confusion_matrix(y, (p >= 0.5).astype(int)).tolist(),
+203                                                        "mcnemar_vs_dnn": mcnemar(y, dnn_pred, (p >= 0.5).astype(int))}
+204      out["final_test"]["Always 'pass'"] = all_scores(y, np.zeros(len(y)))
 ```
 
-**Lines 212–219.** 12. The final network retrained on all 519 training students with 10 different seeds, each tested: how much does the test score depend on luck? (0.900–0.938).
+**Lines 206–213.** 12. The final network retrained on all 519 training students with 10 different seeds, each tested: how much does the test score depend on luck? (0.900–0.938).
 
 ```python
-212      print("12. the same final network retrained with 10 different seeds (luck of the starting weights)")
-213      X_train, X_test = prep.transform(train), prep.transform(test)
-214      runs = []
-215      for s in range(10):
-216          net = build_model(X_train.shape[1], **(final | {"seed": s}))
-217          h = train_model(net, X_train, train.at_risk.to_numpy())
-218          runs.append(all_scores(y, predict_at_risk(net, X_test)) | {"seed": s, "epochs": len(h.history["loss"])})
-219      out["final_seeds"] = runs
+206      print("12. the same final network retrained with 10 different seeds (luck of the starting weights)")
+207      X_train, X_test = prep.transform(train), prep.transform(test)
+208      runs = []
+209      for s in range(10):
+210          net = build_model(X_train.shape[1], **(final | {"seed": s}))
+211          h = train_model(net, X_train, train.at_risk.to_numpy())
+212          runs.append(all_scores(y, predict_at_risk(net, X_test)) | {"seed": s, "epochs": len(h.history["loss"])})
+213      out["final_seeds"] = runs
 ```
 
-**Lines 221–230.** 13. Permutation importance: shuffle one input 50 times among the test students and measure the average drop in accuracy and ROC-AUC (G2 and G1 matter; the others barely).
+**Lines 215–224.** 13. Permutation importance: shuffle one input 50 times among the test students and measure the average drop in accuracy and ROC-AUC (G2 and G1 matter; the others barely).
 
 ```python
-221      print("13. which of the 5 inputs does the app model rely on? (permutation importance on the test students)")
-222      rng, base_acc, base_auc, imp = np.random.default_rng(SEED), all_scores(y, p_dnn)["accuracy"], all_scores(y, p_dnn)["roc_auc"], {}
-223      for f in ["G2", "G1", "failures", "school", "higher"]:
-224          drops = []
-225          for _ in range(50):
-226              shuffled = test.copy(); shuffled[f] = rng.permutation(shuffled[f].to_numpy())
-227              p = predict_at_risk(app_net, prep.transform(shuffled[FEATURES]))
-228              s = all_scores(y, p); drops.append((base_acc - s["accuracy"], base_auc - s["roc_auc"]))
-229          imp[f] = {"accuracy_drop": float(np.mean([d[0] for d in drops])), "auc_drop": float(np.mean([d[1] for d in drops]))}
-230      out["permutation_importance"] = imp
+215      print("13. which of the 5 inputs does the app model rely on? (permutation importance on the test students)")
+216      rng, base_acc, base_auc, imp = np.random.default_rng(SEED), all_scores(y, p_dnn)["accuracy"], all_scores(y, p_dnn)["roc_auc"], {}
+217      for f in ["G2", "G1", "failures", "school", "higher"]:
+218          drops = []
+219          for _ in range(50):
+220              shuffled = test.copy(); shuffled[f] = rng.permutation(shuffled[f].to_numpy())
+221              p = predict_at_risk(app_net, prep.transform(shuffled[FEATURES]))
+222              s = all_scores(y, p); drops.append((base_acc - s["accuracy"], base_auc - s["roc_auc"]))
+223          imp[f] = {"accuracy_drop": float(np.mean([d[0] for d in drops])), "auc_drop": float(np.mean([d[1] for d in drops]))}
+224      out["permutation_importance"] = imp
 ```
 
-**Lines 232–239.** 14. Combining with the Maths students (next function), then save everything to `results/experiments_extra.json` and draw the graphs.
+**Lines 226–232.** 14. Combining with the Maths students (next function), then save everything to `results/experiments_extra.json`.
 
 ```python
-232      print("14. what if we added the Maths students to training?")
-233      out["combine_subjects"] = combine_subjects(train, test, final)
-234  
-235      out["minutes"] = (time.time() - start) / 60
-236      with open("results/experiments_extra.json", "w") as f:
-237          json.dump(out, f, indent=2, default=float)
-238      draw(out)
-239      print(f"done in {out['minutes']:.1f} min")
+226      print("14. what if we added the Maths students to training?")
+227      out["combine_subjects"] = combine_subjects(train, test, final)
+228  
+229      out["minutes"] = (time.time() - start) / 60
+230      with open("results/experiments_extra.json", "w") as f:
+231          json.dump(out, f, indent=2, default=float)
+232      print(f"done in {out['minutes']:.1f} min")
 ```
 
-**Lines 242–257.** Trains on Portuguese training students plus the Maths students, after removing the 71 Maths rows that match a Portuguese TEST student (otherwise leakage), and tests on the same Portuguese test students.
+**Lines 235–250.** Trains on Portuguese training students plus the Maths students, after removing the 71 Maths rows that match a Portuguese TEST student (otherwise leakage), and tests on the same Portuguese test students.
 
 ```python
-242  def combine_subjects(train, test, final):
-243      """Train on Portuguese training students + Maths students, test on the same Portuguese test students.
-244      Maths students who are the same person as a Portuguese TEST student are removed first (otherwise leakage)."""
-245      maths = load_data("data/student-mat.csv")
-246      in_test = maths.merge(test[ID_COLUMNS].drop_duplicates(), on=ID_COLUMNS, how="left", indicator=True)["_merge"] == "both"
-247      combined = pd.concat([train, maths[~in_test.to_numpy()]], ignore_index=True)
-248      y = test.at_risk.to_numpy()
-249      result = {"maths_students": len(maths), "maths_students_matching_a_portuguese_test_student": int(in_test.sum()),
-250                "training_students_after_combining": len(combined)}
-251      for name, data in [("Portuguese only", train), ("Portuguese + Maths", combined)]:
-252          prep = make_preprocessor(5).fit(data, data.at_risk)
-253          net = build_model(5, **final)
-254          train_model(net, prep.transform(data), data.at_risk.to_numpy())
-255          result[name] = all_scores(y, predict_at_risk(net, prep.transform(test))) | {
-256              "inputs_kept": list(prep.named_steps["select"].get_feature_names_out())}
-257      return result
+235  def combine_subjects(train, test, final):
+236      """Train on Portuguese training students + Maths students, test on the same Portuguese test students.
+237      Maths students who are the same person as a Portuguese TEST student are removed first (otherwise leakage)."""
+238      maths = load_data("data/student-mat.csv")
+239      in_test = maths.merge(test[ID_COLUMNS].drop_duplicates(), on=ID_COLUMNS, how="left", indicator=True)["_merge"] == "both"
+240      combined = pd.concat([train, maths[~in_test.to_numpy()]], ignore_index=True)
+241      y = test.at_risk.to_numpy()
+242      result = {"maths_students": len(maths), "maths_students_matching_a_portuguese_test_student": int(in_test.sum()),
+243                "training_students_after_combining": len(combined)}
+244      for name, data in [("Portuguese only", train), ("Portuguese + Maths", combined)]:
+245          prep = make_preprocessor(5).fit(data, data.at_risk)
+246          net = build_model(5, **final)
+247          train_model(net, prep.transform(data), data.at_risk.to_numpy())
+248          result[name] = all_scores(y, predict_at_risk(net, prep.transform(test))) | {
+249              "inputs_kept": list(prep.named_steps["select"].get_feature_names_out())}
+250      return result
 ```
 
-**Lines 260–287.** Portuguese vs Maths with the same pipeline and settings: each file gets its own 80/20 split; the network is cross-validated with 3 seeds, alongside the rule 'G2 < 10' and logistic regression; then each is scored once on that file's test students. Result: on Maths the rule beats the network (CV accuracy 0.924 vs about 0.90); on Portuguese the network beats the rule. Saved to `results/subject_comparison.json`.
+**Lines 253–280.** Portuguese vs Maths with the same pipeline and settings: each file gets its own 80/20 split; the network is cross-validated with 3 seeds, alongside the rule 'G2 < 10' and logistic regression; then each is scored once on that file's test students. Result: on Maths the rule beats the network (CV accuracy 0.924 vs about 0.90); on Portuguese the network beats the rule. Saved to `results/subject_comparison.json`.
 
 ```python
-260  def compare_subjects_models():
-261      """Same pipeline and settings on each subject file: does the DNN beat the one-line rule 'G2 < 10'?
-262      Each file gets its own stratified 80/20 split and 5-fold CV on its own training students."""
-263      final = {"hidden": (16, 8), "dropout": 0.4, "learning_rate": 0.01, "activation": "relu", "optimizer": "adam"}
-264      out = {}
-265      for name, path in [("Portuguese", "data/student-por.csv"), ("Maths", "data/student-mat.csv")]:
-266          df = load_data(path)
-267          train, test = split(df)
-268          y = test.at_risk.to_numpy()
-269          r = {"students": len(df), "train": len(train), "test": len(test), "test_at_risk": int(y.sum()),
-270               "at_risk_share": float(df.at_risk.mean()), "always_pass_test_accuracy": float((y == 0).mean())}
-271          r["dnn_cv_by_seed"] = {str(s): cv_dnn(train, final | {"seed": s})["mean"] for s in [42, 0, 1]}
-272          r["rule_cv"] = summarise([all_scores(train.at_risk.iloc[c], rule_score(train.G2.iloc[c]))
-273                                    for _, c in FOLDS.split(train, train.at_risk)])["mean"]
-274          lr = GridSearchCV(Pipeline([("prep", make_preprocessor(5)), ("model", LogisticRegression(max_iter=2000))]),
-275                            {"model__C": [0.01, 0.1, 1, 10]}, cv=FOLDS, scoring=SCORING, refit="f1").fit(train, train.at_risk)
-276          r["logistic_regression_cv"] = search_cv(lr)["mean"]
-277          prep = make_preprocessor(5).fit(train, train.at_risk)
-278          net = build_model(5, **final)
-279          train_model(net, prep.transform(train), train.at_risk.to_numpy())
-280          r["inputs_kept"] = list(prep.named_steps["select"].get_feature_names_out())
-281          r["test"] = {"DNN": all_scores(y, predict_at_risk(net, prep.transform(test))),
-282                       "Rule: G2 < 10": all_scores(y, rule_score(test.G2)),
-283                       "Logistic regression": all_scores(y, lr.predict_proba(test)[:, 1])}
-284          out[name] = r
-285      with open("results/subject_comparison.json", "w") as f:
-286          json.dump(out, f, indent=2, default=float)
-287      return out
+253  def compare_subjects_models():
+254      """Same pipeline and settings on each subject file: does the DNN beat the one-line rule 'G2 < 10'?
+255      Each file gets its own stratified 80/20 split and 5-fold CV on its own training students."""
+256      final = {"hidden": (16, 8), "dropout": 0.4, "learning_rate": 0.01, "activation": "relu", "optimizer": "adam"}
+257      out = {}
+258      for name, path in [("Portuguese", "data/student-por.csv"), ("Maths", "data/student-mat.csv")]:
+259          df = load_data(path)
+260          train, test = split(df)
+261          y = test.at_risk.to_numpy()
+262          r = {"students": len(df), "train": len(train), "test": len(test), "test_at_risk": int(y.sum()),
+263               "at_risk_share": float(df.at_risk.mean()), "always_pass_test_accuracy": float((y == 0).mean())}
+264          r["dnn_cv_by_seed"] = {str(s): cv_dnn(train, final | {"seed": s})["mean"] for s in [42, 0, 1]}
+265          r["rule_cv"] = summarise([all_scores(train.at_risk.iloc[c], rule_score(train.G2.iloc[c]))
+266                                    for _, c in FOLDS.split(train, train.at_risk)])["mean"]
+267          lr = GridSearchCV(Pipeline([("prep", make_preprocessor(5)), ("model", LogisticRegression(max_iter=2000))]),
+268                            {"model__C": [0.01, 0.1, 1, 10]}, cv=FOLDS, scoring=SCORING, refit="f1").fit(train, train.at_risk)
+269          r["logistic_regression_cv"] = search_cv(lr)["mean"]
+270          prep = make_preprocessor(5).fit(train, train.at_risk)
+271          net = build_model(5, **final)
+272          train_model(net, prep.transform(train), train.at_risk.to_numpy())
+273          r["inputs_kept"] = list(prep.named_steps["select"].get_feature_names_out())
+274          r["test"] = {"DNN": all_scores(y, predict_at_risk(net, prep.transform(test))),
+275                       "Rule: G2 < 10": all_scores(y, rule_score(test.G2)),
+276                       "Logistic regression": all_scores(y, lr.predict_proba(test)[:, 1])}
+277          out[name] = r
+278      with open("results/subject_comparison.json", "w") as f:
+279          json.dump(out, f, indent=2, default=float)
+280      return out
 ```
 
-**Lines 290–315.** Graphs: CV F1 (mean ± fold spread) for each experiment, the no-grades comparison, and the permutation importance.
+**Lines 283–288.** `python -m src.experiments` runs `main()`; `python -m src.experiments subjects` runs only the Portuguese vs Maths comparison.
 
 ```python
-290  def draw(out):
-291      # Panels of cross-validation F1 (mean ± std over folds) for each experiment; green = the app's choice
-292      panels = [("dropout", "Dropout rate", "0.4"), ("hidden", "Hidden layers", "16-8"), ("optimizer", "Optimizer", "adam"),
-293                ("activation", "Activation", "relu"), ("features", "Inputs kept", "5"), ("seeds", "Random seed (same settings)", "42")]
-294      fig, axes = plt.subplots(2, 3, figsize=(14, 7))
-295      for ax, (key, title, chosen) in zip(axes.flat, panels):
-296          names = list(out[key]); m = [out[key][n]["mean"]["f1"] for n in names]; s = [out[key][n]["std"]["f1"] for n in names]
-297          ax.bar(names, m, yerr=s, capsize=3, color=[GREEN if n == chosen else GREY for n in names])
-298          for x, v in enumerate(m):
-299              ax.text(x, 0.05, f"{v:.3f}", ha="center", fontsize=8, color="white")
-300          ax.set(ylim=(0, 1), title=title, ylabel="CV F1 (mean ± std)"); ax.tick_params(axis="x", rotation=30)
-301      fig.suptitle("NEW experiments: cross-validation F1 on the training students (error bar = spread over the 5 folds)")
-302      fig.tight_layout(); fig.savefig(f"{FIG}/extra_experiments.png", dpi=150); plt.close(fig)
-303  
-304      ng = out["no_grades"]; names = list(ng)
-305      fig, ax = plt.subplots(figsize=(8, 3.6))
-306      ax.barh(names, [ng[n]["mean"]["f1"] for n in names], color=GREY)
-307      ax.axvline(out["seeds"]["42"]["mean"]["f1"], color=GREEN, ls="--", label="DNN with the grades (app)")
-308      ax.set(xlim=(0, 1), xlabel="CV F1", title="Without G1 and G2"); ax.legend(); ax.invert_yaxis()
-309      fig.tight_layout(); fig.savefig(f"{FIG}/extra_no_grades.png", dpi=150); plt.close(fig)
-310  
-311      imp = out["permutation_importance"]
-312      fig, ax = plt.subplots(figsize=(6, 3.2))
-313      ax.barh(list(imp), [imp[f]["accuracy_drop"] for f in imp], color=GREEN)
-314      ax.set(xlabel="drop in test accuracy when this input is shuffled", title="What the app model relies on"); ax.invert_yaxis()
-315      fig.tight_layout(); fig.savefig(f"{FIG}/extra_importance.png", dpi=150); plt.close(fig)
+283  if __name__ == "__main__":
+284      import sys
+285      if sys.argv[1:] == ["subjects"]:  # python -m src.experiments subjects   (about 3 minutes)
+286          compare_subjects_models()
+287      else:
+288          main()
 ```
 
-**Lines 318–323.** `python -m src.experiments` runs `main()`; `python -m src.experiments subjects` runs only the Portuguese vs Maths comparison.
+## `src/figures.py` (523 lines)
+
+*Every graph in the project, drawn in one consistent style from the saved results and the saved app model (nothing is retrained).*
+
+**Lines 1–7.** The file's description: run `python -m src.figures`; every number drawn comes from the saved files, and `check_numbers()` stops the run if anything disagrees.
 
 ```python
-318  if __name__ == "__main__":
-319      import sys
-320      if sys.argv[1:] == ["subjects"]:  # python -m src.experiments subjects   (about 3 minutes)
-321          compare_subjects_models()
-322      else:
-323          main()
+  1  """All project figures, in one consistent style, drawn ONLY from saved results and the saved app model.
+  2  
+  3  Run:  python -m src.figures        (about 1 minute; trains nothing new)
+  4  Reads results/*.json, data/*.csv and models/; writes results/figures/<topic>/*.png.
+  5  Every number drawn comes from those files; check_numbers() stops the run if a re-computed value
+  6  (e.g. a model's test accuracy) differs from the saved result.
+  7  """
 ```
 
-## `tests/test_project.py` (65 lines)
+**Lines 8–20.** Keras on PyTorch, then the libraries: json, warnings, joblib, keras, matplotlib, numpy, and the scikit-learn metrics for the confusion matrix and ROC curve.
+
+```python
+  8  import os
+  9  
+ 10  os.environ.setdefault("KERAS_BACKEND", "torch")
+ 11  
+ 12  import json
+ 13  import warnings
+ 14  
+ 15  import joblib
+ 16  import keras
+ 17  import matplotlib.pyplot as plt
+ 18  import numpy as np
+ 19  from matplotlib.patches import Circle
+ 20  from sklearn.metrics import confusion_matrix, roc_curve
+```
+
+**Lines 22–23.** Our own data and model functions.
+
+```python
+ 22  from src.data import FEATURES, NUMERIC, load_data, make_preprocessor, split
+ 23  from src.model import build_model, predict_at_risk
+```
+
+**Lines 25–32.** Output folder, the six colours (green = our model / chosen setting, orange = at risk, grey = others), and one shared style for every graph: fonts, no top/right border, light grid, left-aligned bold titles.
+
+```python
+ 25  OUT = "results/figures"
+ 26  GREEN, ORANGE, GREY, DARK, LIGHT, BLUE = "#15803d", "#ea580c", "#a1a1aa", "#18181b", "#e4e4e7", "#2563eb"
+ 27  plt.rcParams.update({
+ 28      "figure.dpi": 110, "savefig.dpi": 200, "savefig.bbox": "tight", "font.size": 10, "axes.titlesize": 12,
+ 29      "axes.titleweight": "bold", "axes.titlelocation": "left", "axes.labelsize": 10, "xtick.labelsize": 9,
+ 30      "ytick.labelsize": 9, "legend.fontsize": 9, "legend.frameon": False, "axes.spines.top": False,
+ 31      "axes.spines.right": False, "axes.edgecolor": "#52525b", "axes.grid": True, "grid.color": LIGHT,
+ 32      "grid.linewidth": 0.8, "axes.axisbelow": True, "text.color": DARK, "axes.labelcolor": DARK})
+```
+
+**Lines 35–50.** Loads everything the graphs need: the data and the same split, the five saved result files, and the saved app model. If this computer's Keras or scikit-learn cannot open the saved files (e.g. Kaggle), it rebuilds the identical model from `dnn_weights.npz`. Then it predicts the 130 test students once.
+
+```python
+ 35  def load():
+ 36      """Everything the figures need: data, split, saved results, saved model and its test probabilities."""
+ 37      df = load_data()
+ 38      train, test = split(df)
+ 39      res = {name: json.load(open(f"results/{name}.json")) for name in
+ 40             ["results", "experiments_extra", "subject_comparison", "eda_summary", "training_history"]}
+ 41      try:
+ 42          prep, net = joblib.load("models/preprocessor.joblib"), keras.models.load_model("models/dnn.keras")
+ 43      except Exception:  # other Keras/scikit-learn versions (e.g. Kaggle) cannot open these files: rebuild the same model
+ 44          s, w = res["results"]["settings"], np.load("models/dnn_weights.npz")
+ 45          prep = make_preprocessor(res["results"]["k"]).fit(train, train.at_risk)  # deterministic: same as the saved one
+ 46          net = build_model(res["results"]["k"], hidden=tuple(s["hidden"]), dropout=s["dropout"],
+ 47                            learning_rate=s["learning_rate"], activation=s["activation"], optimizer=s["optimizer"])
+ 48          net.set_weights([w[f"w{i}"] for i in range(len(w.files))])
+ 49      p_dnn = predict_at_risk(net, prep.transform(test[FEATURES]))
+ 50      return {"df": df, "train": train, "test": test, "p_dnn": p_dnn, "prep": prep, "net": net, **res}
+```
+
+**Lines 53–58.** Safety check: the model's test accuracy and confusion matrix must equal `results/results.json`, otherwise stop.
+
+```python
+ 53  def check_numbers(d):
+ 54      """Stop if the saved app model no longer gives the saved test results (so no figure can show a stale number)."""
+ 55      y, pred = d["test"].at_risk.to_numpy(), (d["p_dnn"] >= 0.5).astype(int)
+ 56      saved = d["results"]["models"]["DNN (neural network)"]["test"]
+ 57      assert abs((pred == y).mean() - saved["accuracy"]) < 1e-9, "app model accuracy differs from results.json"
+ 58      assert confusion_matrix(y, pred).tolist() == d["results"]["confusion_matrix"], "confusion matrix differs"
+```
+
+**Lines 61–64.** Saves a graph into its topic folder, e.g. `results/figures/6_evaluation/metrics.png`.
+
+```python
+ 61  def save(fig, topic, name):
+ 62      os.makedirs(f"{OUT}/{topic}", exist_ok=True)
+ 63      fig.savefig(f"{OUT}/{topic}/{name}.png")
+ 64      return fig
+```
+
+**Lines 67–74.** Writes the value on top of each bar.
+
+```python
+ 67  def bar_labels(ax, bars, fmt="{:.3f}", inside=False):
+ 68      for b in bars:
+ 69          v = b.get_height()
+ 70          ax.text(b.get_x() + b.get_width() / 2, v - 0.06 if inside else v + 0.012, fmt.format(v), ha="center",
+ 71                  va="top" if inside else "bottom", fontsize=8.5, color="white" if inside else DARK)
+ 72  
+ 73  
+ 74  # ---------------------------------------------------------------------------------------------- 1. dataset
+```
+
+**Lines 75–91.** 1_dataset: Portuguese vs Maths side by side: students, fail rate, final grade 0, students at MS.
+
+```python
+ 75  def dataset_comparison(d):
+ 76      s = d["eda_summary"]["subjects"]
+ 77      por, mat = s["Portuguese"], s["Maths"]
+ 78      panels = [("Students", [por["rows"], mat["rows"]], "{:.0f}"),
+ 79                ("Students who fail (G3 < 10)", [por["at_risk_share"] * 100, mat["at_risk_share"] * 100], "{:.1f}%"),
+ 80                ("Final grade of 0 (likely dropouts)", [por["G3_zero"], mat["G3_zero"]], "{:.0f}"),
+ 81                ("Students at school MS", [por["students_per_school"]["MS"], mat["students_per_school"]["MS"]], "{:.0f}")]
+ 82      fig, axes = plt.subplots(1, 4, figsize=(13, 3.2))
+ 83      for ax, (title, vals, fmt) in zip(axes, panels):
+ 84          bars = ax.bar(["Portuguese", "Maths"], vals, color=[GREEN, GREY], width=0.6)
+ 85          for b, v in zip(bars, vals):
+ 86              ax.text(b.get_x() + b.get_width() / 2, v, fmt.format(v), ha="center", va="bottom", fontsize=10, fontweight="bold")
+ 87          ax.set_title(title, fontsize=10.5); ax.set_ylim(0, max(vals) * 1.22); ax.grid(axis="x", visible=False)
+ 88      fig.suptitle("Portuguese vs Maths: the two files of the UCI Student Performance dataset", x=0.01, ha="left",
+ 89                   fontweight="bold", fontsize=12)
+ 90      fig.tight_layout()
+ 91      return save(fig, "1_dataset", "dataset_comparison")
+```
+
+**Lines 94–116.** 1_dataset: the proof test: on each file, the network's CV accuracy for 3 seeds vs the rule 'G2 < 10' and logistic regression.
+
+```python
+ 94  def rule_vs_model_by_subject(d):
+ 95      """Within each file: does our DNN beat the one-line rule 'G2 < 10'? (cross-validation accuracy)"""
+ 96      s = d["subject_comparison"]
+ 97      fig, ax = plt.subplots(figsize=(7.5, 3.4))
+ 98      for i, subject in enumerate(["Portuguese", "Maths"]):
+ 99          dnn = [v["accuracy"] for v in s[subject]["dnn_cv_by_seed"].values()]
+100          rule, lr = s[subject]["rule_cv"]["accuracy"], s[subject]["logistic_regression_cv"]["accuracy"]
+101          y = 1 - i
+102          ax.plot([min(dnn), max(dnn)], [y + 0.12] * 2, color=GREEN, lw=6, solid_capstyle="round", alpha=0.85)
+103          ax.scatter(dnn, [y + 0.12] * 3, color="white", edgecolor=GREEN, zorder=3, s=30)
+104          ax.scatter([rule], [y - 0.12], marker="D", color=ORANGE, s=60, zorder=3)
+105          ax.scatter([lr], [y - 0.12], marker="o", color=GREY, s=55, zorder=3)
+106          ax.text(max(dnn) + 0.003, y + 0.12, f"DNN {min(dnn):.3f}–{max(dnn):.3f} (3 seeds)", va="center", fontsize=8.5, color=GREEN)
+107          ax.text(max(rule, lr) + 0.003, y - 0.12, f"rule {rule:.3f} · logistic reg. {lr:.3f}", va="center", fontsize=8.5)
+108      ax.set(yticks=[1, 0], yticklabels=["Portuguese", "Maths"], xlim=(0.87, 0.97), ylim=(-0.5, 1.5),
+109             xlabel="5-fold cross-validation accuracy (training students)")
+110      ax.grid(axis="y", visible=False)
+111      ax.set_title("Same model, each file: rule 'G2 < 10' (◆) wins on Maths, DNN wins on Portuguese", fontsize=11)
+112      fig.tight_layout()
+113      return save(fig, "1_dataset", "rule_vs_model_by_subject")
+114  
+115  
+116  # ---------------------------------------------------------------------------------------------- 2. EDA
+```
+
+**Lines 117–132.** 2_eda: how many students got each final grade (orange = at risk), and the class balance 549 vs 100.
+
+```python
+117  def target_distribution(d):
+118      df = d["df"]
+119      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.6), gridspec_kw={"width_ratios": [2.4, 1]})
+120      counts = df.G3.value_counts().sort_index()
+121      a.bar(counts.index, counts.values, color=[ORANGE if g < 10 else GREEN for g in counts.index], width=0.8)
+122      a.axvline(9.5, color=DARK, ls="--", lw=1); a.text(9.3, counts.max() * 0.95, "pass mark (10)", ha="right", fontsize=8.5)
+123      a.annotate(f"{(df.G3 == 0).sum()} students with G3 = 0\n(all with 0 absences)", xy=(0, (df.G3 == 0).sum()),
+124                 xytext=(1.5, counts.max() * 0.55), arrowprops={"arrowstyle": "->", "color": DARK}, fontsize=8.5)
+125      a.set(xlabel="final grade G3 (0–20)", ylabel="students", title="Final grades: orange = AT RISK (G3 < 10)")
+126      n_risk = int(df.at_risk.sum())
+127      bars = b.bar(["PASS", "AT RISK"], [len(df) - n_risk, n_risk], color=[GREEN, ORANGE], width=0.6)
+128      for bar, v in zip(bars, [len(df) - n_risk, n_risk]):
+129          b.text(bar.get_x() + bar.get_width() / 2, v, f"{v}\n({v / len(df):.1%})", ha="center", va="bottom", fontsize=9.5)
+130      b.set(ylim=(0, (len(df) - n_risk) * 1.25), title="Class balance (649 students)"); b.grid(axis="x", visible=False)
+131      fig.tight_layout()
+132      return save(fig, "2_eda", "target_distribution")
+```
+
+**Lines 135–147.** 2_eda: G2 against G3 for every student (with a little random jitter so identical points are visible).
+
+```python
+135  def g2_vs_g3(d):
+136      df = d["df"]
+137      rng = np.random.default_rng(0)
+138      jitter = lambda s: s + rng.uniform(-0.25, 0.25, len(s))
+139      fig, ax = plt.subplots(figsize=(5.6, 5))
+140      for label, colour, mask in [("PASS", GREEN, df.at_risk == 0), ("AT RISK", ORANGE, df.at_risk == 1)]:
+141          ax.scatter(jitter(df.G2[mask]), jitter(df.G3[mask]), s=12, alpha=0.55, color=colour, label=label, lw=0)
+142      ax.axvline(9.5, color=DARK, ls="--", lw=0.8); ax.axhline(9.5, color=DARK, ls="--", lw=0.8)
+143      ax.set(xlabel="G2 (2nd-period grade)", ylabel="G3 (final grade)",
+144             title=f"G2 almost decides G3 (correlation {df.G2.corr(df.G3):.2f})")
+145      ax.legend(loc="upper left")
+146      fig.tight_layout()
+147      return save(fig, "2_eda", "g2_vs_g3")
+```
+
+**Lines 150–165.** 2_eda: correlations between the number columns on the training students; only the lower triangle, values of 0.3 or more written in.
+
+```python
+150  def correlation_heatmap(d):
+151      train = d["train"]
+152      corr = train[NUMERIC + ["G3"]].corr()
+153      mask = np.triu(np.ones_like(corr, dtype=bool))
+154      fig, ax = plt.subplots(figsize=(8, 6.8))
+155      im = ax.imshow(np.where(mask, np.nan, corr), cmap="RdBu_r", vmin=-1, vmax=1)
+156      ax.set_xticks(range(len(corr)), corr.columns, rotation=90); ax.set_yticks(range(len(corr)), corr.columns)
+157      for i in range(len(corr)):
+158          for j in range(i):
+159              v = corr.iloc[i, j]
+160              if abs(v) >= 0.3:
+161                  ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color="white" if abs(v) > 0.6 else DARK)
+162      ax.grid(False); fig.colorbar(im, shrink=0.75, label="correlation")
+163      ax.set_title("Correlations between number columns (training students; |r| ≥ 0.3 labelled)")
+164      fig.tight_layout()
+165      return save(fig, "2_eda", "correlation_heatmap")
+```
+
+**Lines 168–186.** 2_eda: fail rate for each value of six categories; the three the model uses in green.
+
+```python
+168  def risk_by_category(d):
+169      df = d["df"]
+170      rows = [("school", {"GP": "Gabriel Pereira", "MS": "Mousinho da Silveira"}), ("higher", {"yes": "wants higher ed.", "no": "no higher ed."}),
+171              ("failures", {0: "0 past failures", 1: "1 past failure", 2: "2", 3: "3"}), ("address", {"U": "urban", "R": "rural"}),
+172              ("internet", {"yes": "internet at home", "no": "no internet"}), ("sex", {"F": "female", "M": "male"})]
+173      labels, rates, groups = [], [], []
+174      for col, names in rows:
+175          for v, rate in df.groupby(col).at_risk.mean().items():
+176              labels.append(f"{col}: {names.get(v, v)}"); rates.append(rate); groups.append(col)
+177      fig, ax = plt.subplots(figsize=(7.5, 5.2))
+178      used = {"school", "higher", "failures"}
+179      ax.barh(labels[::-1], np.array(rates[::-1]) * 100, color=[GREEN if g in used else GREY for g in groups[::-1]])
+180      ax.axvline(df.at_risk.mean() * 100, color=ORANGE, ls="--", lw=1, label=f"overall {df.at_risk.mean():.1%}")
+181      for y, r in enumerate(rates[::-1]):
+182          ax.text(r * 100 + 0.8, y, f"{r:.0%}", va="center", fontsize=8.5)
+183      ax.set(xlabel="% of students who fail", title="Fail rate by group (green = inputs the model uses)")
+184      ax.legend(loc="lower right"); ax.grid(axis="y", visible=False)
+185      fig.tight_layout()
+186      return save(fig, "2_eda", "risk_by_category")
+```
+
+**Lines 189–207.** 2_eda: the absences histogram with the box-plot fence (Q3 + 1.5 × IQR), and the fail rate above vs below the fence.
+
+```python
+189  def outliers(d):
+190      """Absences: long right tail (possible outliers). Checked, but these are real students, so nothing was removed."""
+191      df = d["df"]
+192      fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.2), gridspec_kw={"width_ratios": [1.6, 1]})
+193      a.hist(df.absences, bins=range(0, df.absences.max() + 2), color=GREY, edgecolor="white")
+194      q1, q3 = df.absences.quantile([0.25, 0.75]); fence = q3 + 1.5 * (q3 - q1)
+195      n_out = int((df.absences > fence).sum())
+196      a.axvline(fence, color=ORANGE, ls="--", lw=1, label=f"box-plot fence ({fence:.0f}): {n_out} students above")
+197      a.set(xlabel="absences", ylabel="students", title=f"Absences: long right tail (skew {df.absences.skew():.1f})"); a.legend()
+198      rates = df.groupby(df.absences > fence).at_risk.mean() * 100
+199      bars = b.bar([f"absences ≤ {fence:.0f}", f"absences > {fence:.0f}"], rates.values, color=[GREEN, ORANGE], width=0.6)
+200      for bar, v in zip(bars, rates.values):
+201          b.text(bar.get_x() + bar.get_width() / 2, v + 0.5, f"{v:.0f}%", ha="center", fontsize=9)
+202      b.set(ylabel="% who fail", title="High-absence students fail more: real signal, kept"); b.grid(axis="x", visible=False)
+203      fig.tight_layout()
+204      return save(fig, "2_eda", "outliers_absences")
+205  
+206  
+207  # ---------------------------------------------------------------------------------------------- 3. features
+```
+
+**Lines 208–218.** 3_features: the 15 highest information scores of the 45 columns; the 5 kept in green.
+
+```python
+208  def feature_scores(d):
+209      info = d["results"]["info_scores"]
+210      kept = d["results"]["kept_columns"]
+211      top = sorted(info.items(), key=lambda kv: kv[1])[-15:]
+212      fig, ax = plt.subplots(figsize=(7, 4.8))
+213      ax.barh([c for c, _ in top], [v for _, v in top], color=[GREEN if c in kept else GREY for c, _ in top])
+214      ax.set(xlabel="information score (mutual information with pass / at risk)",
+215             title="Top 15 of 45 columns by information score (green = the 5 kept)")
+216      ax.grid(axis="y", visible=False)
+217      fig.tight_layout()
+218      return save(fig, "3_features", "feature_scores")
+```
+
+**Lines 221–234.** 3_features: CV F1 for keeping 5, 10, 20 or all columns, with the starting and the final settings.
+
+```python
+221  def feature_count(d):
+222      orig = d["results"]["experiments"]["features"]
+223      new = d["experiments_extra"]["features"]
+224      ks = ["5", "10", "20", "all"]
+225      x = np.arange(len(ks))
+226      fig, ax = plt.subplots(figsize=(7, 3.6))
+227      b1 = ax.bar(x - 0.2, [orig[k]["f1"] for k in ks], 0.38, color=GREY, label="starting settings (original search)")
+228      b2 = ax.bar(x + 0.2, [new[k]["mean"]["f1"] for k in ks], 0.38, color=GREEN, label="final settings (re-check)")
+229      bar_labels(ax, b1); bar_labels(ax, b2)
+230      ax.set(xticks=x, xticklabels=["5", "10", "20", "all 45"], ylim=(0, 1), xlabel="input columns kept",
+231             ylabel="cross-validation F1", title="More inputs do not help: 5 columns are best")
+232      ax.legend(loc="upper right"); ax.grid(axis="x", visible=False)
+233      fig.tight_layout()
+234      return save(fig, "3_features", "feature_count")
+```
+
+**Lines 237–249.** 3_features: CV F1 of the network with the 5 inputs vs every model without G1 and G2.
+
+```python
+237  def without_grades(d):
+238      ng = d["experiments_extra"]["no_grades"]
+239      rows = [("DNN with the 5 inputs (app)", d["experiments_extra"]["seeds"]["42"]["mean"]["f1"], GREEN)] + \
+240             [(n, r["mean"]["f1"], GREY) for n, r in ng.items() if n != "Always 'pass'"]
+241      fig, ax = plt.subplots(figsize=(8, 3.2))
+242      bars = ax.barh([r[0] for r in rows][::-1], [r[1] for r in rows][::-1], color=[r[2] for r in rows][::-1])
+243      for b in bars:
+244          ax.text(b.get_width() + 0.01, b.get_y() + b.get_height() / 2, f"{b.get_width():.3f}", va="center", fontsize=8.5)
+245      ax.set(xlim=(0, 1), xlabel="cross-validation F1 (finding at-risk students)",
+246             title="Without G1 and G2 no model can find the at-risk students")
+247      ax.grid(axis="y", visible=False)
+248      fig.tight_layout()
+249      return save(fig, "3_features", "without_grades")
+```
+
+**Lines 252–271.** 3_features: rural vs urban fail rate overall and inside each G2 band, with the likelihood-ratio p-value in the title.
+
+```python
+252  def address_check(d):
+253      t = d["eda_summary"]["address_same_G2"]
+254      order = ["(-1, 8]", "(8, 9]", "(9, 10]", "(10, 20]"]
+255      labels = ["G2 ≤ 8", "G2 = 9", "G2 = 10", "G2 ≥ 11"]
+256      raw = d["experiments_extra"]["address_tests"]["raw at-risk rate"]
+257      x = np.arange(len(order) + 1)
+258      rural = [raw["R"]] + [t["R"][k] for k in order]
+259      urban = [raw["U"]] + [t["U"][k] for k in order]
+260      fig, ax = plt.subplots(figsize=(8, 3.6))
+261      b1 = ax.bar(x - 0.2, np.array(rural) * 100, 0.38, color=ORANGE, label="rural")
+262      b2 = ax.bar(x + 0.2, np.array(urban) * 100, 0.38, color=BLUE, label="urban")
+263      for b in list(b1) + list(b2):
+264          ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1, f"{b.get_height():.0f}%", ha="center", fontsize=8)
+265      ax.axvline(0.5, color=DARK, lw=0.8, ls=":")
+266      p = d["experiments_extra"]["address_tests"]["G2 alone + address"]["p_value"]
+267      ax.set(xticks=x, xticklabels=["all students\n(raw)"] + labels, ylabel="% who fail", ylim=(0, 105),
+268             title=f"Address: big raw gap, but no gap among students with the same G2 (test p = {p:.2f})")
+269      ax.legend(); ax.grid(axis="x", visible=False)
+270      fig.tight_layout()
+271      return save(fig, "3_features", "address_check")
+```
+
+**Lines 274–290.** 3_features: drop in test accuracy and ROC-AUC when each input is shuffled.
+
+```python
+274  def permutation_importance(d):
+275      imp = d["experiments_extra"]["permutation_importance"]
+276      names = list(imp)
+277      fig, axes = plt.subplots(1, 2, figsize=(10, 3), sharey=True)
+278      for ax, key, title in [(axes[0], "accuracy_drop", "drop in test accuracy"), (axes[1], "auc_drop", "drop in test ROC-AUC")]:
+279          vals = [imp[n][key] for n in names]
+280          ax.barh(names[::-1], vals[::-1], color=[GREEN if v > 0.02 else GREY for v in vals[::-1]])
+281          for y, v in enumerate(vals[::-1]):
+282              ax.text(max(v, 0) + 0.003, y, f"{v:.3f}", va="center", fontsize=8.5)
+283          ax.set(xlabel=title); ax.grid(axis="y", visible=False)
+284      fig.suptitle("What the app model relies on: shuffle one input on the test students (50 times)", x=0.01,
+285                   ha="left", fontweight="bold", fontsize=12)
+286      fig.tight_layout()
+287      return save(fig, "3_features", "permutation_importance")
+288  
+289  
+290  # ---------------------------------------------------------------------------------------------- 4. model
+```
+
+**Lines 291–319.** 4_model: the network drawn neuron by neuron (5 → 16 → 8 → 1) with the parameter count of every layer.
+
+```python
+291  def architecture(d):
+292      layers = [("Input\n5 columns", 5, ["school_MS", "higher_yes", "failures", "G1", "G2"]),
+293                ("Hidden 1\n16 neurons, ReLU\ndropout 0.4", 16, None),
+294                ("Hidden 2\n8 neurons, ReLU\ndropout 0.4", 8, None), ("Output\n1 neuron\nsigmoid", 1, ["P(at risk)"])]
+295      params = ["", "5×16 + 16 = 96", "16×8 + 8 = 136", "8×1 + 1 = 9"]
+296      fig, ax = plt.subplots(figsize=(12, 6))
+297      xs = [0, 3.6, 7.2, 10.8]
+298      pos = []
+299      for x, (name, n, labels) in zip(xs, layers):
+300          ys = np.linspace(-(n - 1) / 2, (n - 1) / 2, n) * (0.55 if n > 8 else 0.9)
+301          pos.append([(x, y) for y in ys])
+302      for a, b in zip(pos[:-1], pos[1:]):
+303          for p1 in a:
+304              for p2 in b:
+305                  ax.plot([p1[0], p2[0]], [p1[1], p2[1]], color=LIGHT, lw=0.5, zorder=1)
+306      colours = [BLUE, GREEN, GREEN, ORANGE]
+307      for (name, n, labels), layer_pos, colour, x, prm in zip(layers, pos, colours, xs, params):
+308          for i, (px, py) in enumerate(layer_pos):
+309              ax.add_patch(Circle((px, py), 0.2, color=colour, zorder=3))
+310              if labels:
+311                  ax.text(px - 0.35 if x == 0 else px + 0.35, py, labels[i], ha="right" if x == 0 else "left", va="center", fontsize=9)
+312          ax.text(x, 4.9, name, ha="center", va="bottom", fontsize=9.5, fontweight="bold", linespacing=1.3)
+313          if prm:
+314              ax.text(x - 1.8, -5.0, prm, ha="center", fontsize=9, color="#52525b")
+315      ax.text(5.4, -5.9, "Total trainable parameters: 96 + 136 + 9 = 241", ha="center", fontsize=10.5, fontweight="bold")
+316      ax.set(xlim=(-2.4, 13.2), ylim=(-6.4, 7.2)); ax.axis("off"); ax.set_aspect("equal")
+317      ax.set_title("The network: 5 → 16 → 8 → 1 (Keras Sequential)")
+318      fig.tight_layout()
+319      return save(fig, "4_model", "architecture")
+```
+
+**Lines 322–342.** 4_model: training and validation loss and accuracy per epoch from `training_history.json`, best epoch marked.
+
+```python
+322  def learning_curve(d):
+323      h = d["training_history"]
+324      best = int(np.argmin(h["val_loss"])) + 1
+325      epochs = np.arange(1, len(h["loss"]) + 1)
+326      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.6))
+327      a.plot(epochs, h["loss"], color=GREY, label="training loss (dropout on)")
+328      a.plot(epochs, h["val_loss"], color=GREEN, lw=2, label="validation loss")
+329      b.plot(epochs, h["accuracy"], color=GREY, label="training accuracy")
+330      b.plot(epochs, h["val_accuracy"], color=GREEN, lw=2, label="validation accuracy")
+331      for ax in (a, b):
+332          ax.axvline(best, color=DARK, ls="--", lw=1)
+333          ax.text(best - 0.8, 0.5, f"best epoch {best}\n(weights kept)", transform=ax.get_xaxis_transform(),
+334                  ha="right", va="center", fontsize=8.5)
+335          ax.set(xlabel="epoch"); ax.legend(loc="upper right" if ax is a else "lower right")
+336      a.set(ylabel="binary cross-entropy", title=f"Loss: trained {len(epochs)} epochs, early stopping kept epoch {best}")
+337      b.set(ylabel="accuracy", title="Accuracy during training")
+338      fig.tight_layout()
+339      return save(fig, "4_model", "learning_curve")
+340  
+341  
+342  # ---------------------------------------------------------------------------------------------- 5. experiments
+```
+
+**Lines 343–354.** 5_experiments: the 8 grid-search combinations ranked by CV F1.
+
+```python
+343  def grid_search(d):
+344      g = d["results"]["experiments"]["grid"]
+345      items = sorted(g.items(), key=lambda kv: kv[1]["f1"])
+346      fig, ax = plt.subplots(figsize=(8, 3.8))
+347      best = max(g, key=lambda k: g[k]["f1"])
+348      bars = ax.barh([k for k, _ in items], [v["f1"] for _, v in items], color=[GREEN if k == best else GREY for k, _ in items])
+349      for b in bars:
+350          ax.text(b.get_width() + 0.005, b.get_y() + b.get_height() / 2, f"{b.get_width():.3f}", va="center", fontsize=8.5)
+351      ax.set(xlim=(0.6, 0.8), xlabel="cross-validation F1", title="Grid search: 2 layer sizes × 2 dropouts × 2 learning rates")
+352      ax.grid(axis="y", visible=False)
+353      fig.tight_layout()
+354      return save(fig, "5_experiments", "grid_search")
+```
+
+**Lines 357–377.** 5_experiments: activation, optimizer, dropout and hidden layers re-tested; the grey band is the seed-to-seed range.
+
+```python
+357  def design_checks(d):
+358      e = d["experiments_extra"]
+359      seeds = [r["mean"]["f1"] for r in e["seeds"].values()]
+360      lo, hi = min(seeds), max(seeds)
+361      panels = [("activation", "Activation", "relu", {"relu": "ReLU", "tanh": "tanh", "sigmoid": "sigmoid"}),
+362                ("optimizer", "Optimizer", "adam", {"adam": "Adam", "sgd": "SGD", "sgd_momentum": "SGD+mom.", "rmsprop": "RMSprop"}),
+363                ("dropout", "Dropout rate", "0.4", {}),
+364                ("hidden", "Hidden layers", "16-8", {})]
+365      fig, axes = plt.subplots(1, 4, figsize=(15, 3.6), sharey=True)
+366      for ax, (key, title, chosen, names) in zip(axes, panels):
+367          keys = sorted(e[key], key=lambda k: float(k) if key == "dropout" else 0) if key == "dropout" else list(e[key])
+368          vals = [e[key][k]["mean"]["f1"] for k in keys]
+369          ax.axhspan(lo, hi, color=LIGHT, alpha=0.9, zorder=0, label="seed-to-seed range")
+370          bars = ax.bar([names.get(k, k) for k in keys], vals, color=[GREEN if k == chosen else GREY for k in keys], width=0.65)
+371          bar_labels(ax, bars)
+372          ax.set(title=title, ylim=(0.5, 0.85)); ax.tick_params(axis="x", rotation=20); ax.grid(axis="x", visible=False)
+373      axes[0].set_ylabel("cross-validation F1")
+374      fig.suptitle("Each choice re-tested (green = the app's). The grey band = what changing only the random seed does.",
+375                   x=0.01, ha="left", fontweight="bold", fontsize=12)
+376      fig.tight_layout()
+377      return save(fig, "5_experiments", "design_checks")
+```
+
+**Lines 380–399.** 5_experiments: CV F1 for 5 seeds, and test accuracy of the final network retrained with 10 seeds vs the app model.
+
+```python
+380  def seed_variation(d):
+381      e = d["experiments_extra"]
+382      cv = {k: v["mean"]["f1"] for k, v in e["seeds"].items()}
+383      test = [(r["seed"], r["accuracy"]) for r in e["final_seeds"]]
+384      app = d["results"]["models"]["DNN (neural network)"]["test"]["accuracy"]
+385      fig, (a, b) = plt.subplots(1, 2, figsize=(12, 3.4))
+386      bars = a.bar([f"seed {k}" for k in cv], list(cv.values()), color=[GREEN if k == "42" else GREY for k in cv], width=0.6)
+387      bar_labels(a, bars)
+388      a.axhline(np.mean(list(cv.values())), color=DARK, ls="--", lw=1, label=f"average {np.mean(list(cv.values())):.3f}")
+389      a.set(ylim=(0.5, 0.85), ylabel="cross-validation F1", title="Same settings, different seed (CV)"); a.legend(); a.grid(axis="x", visible=False)
+390      b.scatter([s for s, _ in test], [v for _, v in test], color=GREY, s=45, zorder=3, label="retrained, seeds 0–9")
+391      b.axhline(app, color=GREEN, lw=2, label=f"app model (seed 42): {app:.3f}")
+392      b.axhline(np.mean([v for _, v in test]), color=DARK, ls="--", lw=1, label=f"average {np.mean([v for _, v in test]):.3f}")
+393      b.set(ylim=(0.88, 0.95), xlabel="seed", ylabel="test accuracy", xticks=range(10),
+394            title="Final model retrained with 10 seeds (test set)"); b.legend(loc="lower right", fontsize=8)
+395      fig.tight_layout()
+396      return save(fig, "5_experiments", "seed_variation")
+397  
+398  
+399  # ---------------------------------------------------------------------------------------------- 6. evaluation
+```
+
+**Lines 400–414.** 6_evaluation: the confusion matrix with each box explained in words.
+
+```python
+400  def confusion(d):
+401      (tn, fp), (fn, tp) = d["results"]["confusion_matrix"]
+402      m = np.array([[tn, fp], [fn, tp]])
+403      fig, ax = plt.subplots(figsize=(5, 4.4))
+404      ax.imshow([[0.9, 0.35], [0.35, 0.9]], cmap="Greens", vmin=0, vmax=1)
+405      text = [[f"{tn}\ncorrect PASS", f"{fp}\nfalse alarms"], [f"{fn}\nmissed", f"{tp}\ncaught AT RISK"]]
+406      for i in range(2):
+407          for j in range(2):
+408              ax.text(j, i, text[i][j], ha="center", va="center", fontsize=12, fontweight="bold",
+409                      color="white" if i == j else DARK)
+410      ax.set(xticks=[0, 1], yticks=[0, 1], xticklabels=["PASS", "AT RISK"], yticklabels=["PASS (110)", "AT RISK (20)"],
+411             xlabel="predicted", ylabel="actual"); ax.grid(False)
+412      ax.set_title(f"App model on 130 test students: {tn + tp} correct ({(tn + tp) / m.sum():.1%})")
+413      fig.tight_layout()
+414      return save(fig, "6_evaluation", "confusion_matrix")
+```
+
+**Lines 417–429.** 6_evaluation: the six test metrics as bars, with the always-pass accuracy as a dashed line.
+
+```python
+417  def metrics(d):
+418      t = d["experiments_extra"]["final_test"]["DNN (saved app model)"]
+419      names = ["accuracy", "precision", "recall", "f1", "macro_f1", "roc_auc"]
+420      labels = ["Accuracy", "Precision", "Recall", "F1", "Macro-F1", "ROC-AUC"]
+421      fig, ax = plt.subplots(figsize=(8, 3.4))
+422      bars = ax.bar(labels, [t[n] for n in names], color=GREEN, width=0.6)
+423      bar_labels(ax, bars)
+424      base = d["experiments_extra"]["final_test"]["Always 'pass'"]["accuracy"]
+425      ax.axhline(base, color=ORANGE, ls="--", lw=1, label=f"always 'pass' accuracy {base:.3f}")
+426      ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1))
+427      ax.set(ylim=(0, 1.08), title="App model on the 130 test students"); ax.grid(axis="x", visible=False)
+428      fig.tight_layout()
+429      return save(fig, "6_evaluation", "metrics")
+```
+
+**Lines 432–450.** 6_evaluation: the predicted chance of failing for the 130 test students, coloured by what really happened; shows that most mistakes are near 0.5.
+
+```python
+432  def probability_distribution(d):
+433      y, p = d["test"].at_risk.to_numpy(), d["p_dnn"]
+434      wrong = (p >= 0.5) != (y == 1)
+435      near = int((wrong & (p > 0.35) & (p < 0.7)).sum())
+436      fig, ax = plt.subplots(figsize=(8, 3.6))
+437      ax.axvspan(0.35, 0.65, color=LIGHT, zorder=0, label="'uncertain' band in the app (0.35–0.65)")
+438      counts, _, _ = ax.hist([p[y == 0], p[y == 1]], bins=np.linspace(0, 1, 21), stacked=True, color=[GREEN, ORANGE],
+439                             label=[f"actually PASS ({(y == 0).sum()})", f"actually AT RISK ({(y == 1).sum()})"], edgecolor="white")
+440      top = 25
+441      ax.set_ylim(0, top)
+442      n_pass, n_risk = int(counts[0][0]), int(counts[-1][0] - counts[0][0])
+443      ax.text(0.06, top * 0.93, f"← {n_pass + n_risk} students in this bar: {n_pass} pass,\n   {n_risk} at risk (axis cut at {top})",
+444              fontsize=8.5, va="top")
+445      ax.axvline(0.5, color=DARK, ls="--", lw=1)
+446      ax.set(xlabel="predicted chance of failing (app model)", ylabel="test students",
+447             title=f"{near} of {int(wrong.sum())} mistakes lie close to the 0.5 threshold; 2 misses were confident")
+448      ax.legend(loc="upper right")
+449      fig.tight_layout()
+450      return save(fig, "6_evaluation", "probability_distribution")
+```
+
+**Lines 453–479.** 6_evaluation: ROC curves of the app model, the rule and the four traditional models. The traditional models are re-fitted exactly as in `src/experiments.py`, and each test accuracy is checked against the saved result.
+
+```python
+453  def roc_curves(d):
+454      """ROC of the app model and the traditional models on the test students (models refitted exactly as in
+455      src/experiments.py; their test scores are checked against results/experiments_extra.json)."""
+456      from src.experiments import rule_score, traditional
+457      from sklearn.metrics import accuracy_score, roc_auc_score
+458      train, test = d["train"], d["test"]
+459      y = test.at_risk.to_numpy()
+460      saved = d["experiments_extra"]["final_test"]
+461      curves = {"DNN (app model)": d["p_dnn"], "Rule: G2 < 10": rule_score(test.G2)}
+462      for name, search in traditional(d["results"]["k"]).items():
+463          with warnings.catch_warnings():  # scikit-learn 1.9 FutureWarning about SVC(probability=True); result unchanged
+464              warnings.simplefilter("ignore", FutureWarning)
+465              p = search.fit(train, train.at_risk).predict_proba(test)[:, 1]
+466          assert abs(accuracy_score(y, p >= 0.5) - saved[name]["accuracy"]) < 1e-9, f"{name} differs from saved result"
+467          curves[name] = p
+468      fig, ax = plt.subplots(figsize=(5.8, 5.2))
+469      colours = {"DNN (app model)": GREEN, "Rule: G2 < 10": ORANGE}
+470      for name, p in curves.items():
+471          fpr, tpr, _ = roc_curve(y, p)
+472          ax.plot(fpr, tpr, lw=2.4 if name.startswith("DNN") else 1.2, color=colours.get(name),
+473                  label=f"{name} (AUC {roc_auc_score(y, p):.3f})", alpha=1 if name in colours else 0.8)
+474      ax.plot([0, 1], [0, 1], color=GREY, ls=":", lw=1)
+475      ax.set(xlabel="false-positive rate (passing students flagged)", ylabel="true-positive rate (at-risk students caught)",
+476             title="ROC curves on the 130 test students", xlim=(0, 1), ylim=(0, 1.02))
+477      ax.legend(loc="lower right", fontsize=8)
+478      fig.tight_layout()
+479      return save(fig, "6_evaluation", "roc_curves")
+```
+
+**Lines 482–505.** 6_evaluation: CV F1 (mean ± fold spread) and test accuracy / F1 of every model.
+
+```python
+482  def model_comparison(d):
+483      cv, test = d["experiments_extra"]["models_cv"], d["experiments_extra"]["final_test"]
+484      order = ["DNN (app settings)", "SVM (RBF kernel)", "Decision tree", "Logistic regression", "Random forest",
+485               "Rule: AT RISK if G2 < 10", "Always 'pass'"]
+486      test_name = {"DNN (app settings)": "DNN (saved app model)", "Rule: AT RISK if G2 < 10": "Rule: AT RISK if G2 < 10"}
+487      seeds = [r["mean"]["f1"] for r in d["experiments_extra"]["seeds"].values()]
+488      fig, (a, b) = plt.subplots(1, 2, figsize=(13, 3.8), sharey=True)
+489      for i, n in enumerate(order[::-1]):
+490          m, s = cv[n]["mean"]["f1"], cv[n]["std"]["f1"]
+491          colour = GREEN if n.startswith("DNN") else GREY
+492          a.errorbar(m, i, xerr=s, fmt="o", color=colour, ecolor=colour, capsize=3, ms=7)
+493          a.text(m + s + 0.015, i, f"{m:.3f}", va="center", fontsize=8.5)
+494          t = test[test_name.get(n, n)]
+495          b.scatter(t["accuracy"], i, marker="o", color=colour, s=50, zorder=3)
+496          b.scatter(t["f1"], i, marker="s", color=colour, s=40, zorder=3, alpha=0.6)
+497          b.text(max(t["accuracy"], t["f1"]) + 0.04, i, f"acc {t['accuracy']:.3f} · F1 {t['f1']:.3f}", va="center", fontsize=8.5)
+498      a.axvspan(min(seeds), max(seeds), color=LIGHT, zorder=0, label="DNN seed range")
+499      a.set(yticks=range(len(order)), yticklabels=[o.replace("DNN (app settings)", "DNN (app)") for o in order[::-1]],
+500            xlim=(-0.02, 1.08), xlabel="cross-validation F1 (mean ± spread over 5 folds)", title="Cross-validation")
+501      a.legend(loc="lower right"); b.set(xlim=(-0.02, 1.4), xlabel="test score (● accuracy, ■ F1)", title="130 test students")
+502      fig.suptitle("DNN vs traditional ML: statistically tied (McNemar p ≥ 0.34 on test)", x=0.01, ha="left",
+503                   fontweight="bold", fontsize=12)
+504      fig.tight_layout()
+505      return save(fig, "6_evaluation", "model_comparison")
+```
+
+**Lines 508–510.** The list of all graphs, in the order of the notebook.
+
+```python
+508  ALL = [dataset_comparison, rule_vs_model_by_subject, target_distribution, g2_vs_g3, correlation_heatmap, risk_by_category, outliers,
+509         feature_scores, feature_count, without_grades, address_check, permutation_importance, architecture, learning_curve,
+510         grid_search, design_checks, seed_variation, confusion, metrics, probability_distribution, roc_curves, model_comparison]
+```
+
+**Lines 513–519.** Draws every graph to files (Agg = no window), after the safety check.
+
+```python
+513  def main():
+514      plt.switch_backend("Agg")
+515      d = load()
+516      check_numbers(d)
+517      for f in ALL:
+518          plt.close(f(d))
+519          print("drew", f.__name__)
+```
+
+**Lines 522–523.** Runs `main()` when you type `python -m src.figures`.
+
+```python
+522  if __name__ == "__main__":
+523      main()
+```
+
+## `tests/test_project.py` (71 lines)
 
 *Automated checks that the project does what the documentation says.*
 
@@ -1264,10 +1721,21 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
  62  refit = make_preprocessor(5).fit(train, train.at_risk)
  63  check("portable copy (refitted preprocessor + dnn_weights.npz) gives identical predictions",
  64        np.allclose(predict_at_risk(rebuilt, refit.transform(test[FEATURES])), p, atol=1e-6))
- 65  print("all checks passed")
+ 65  import json
 ```
 
-## `app.py` (283 lines)
+**Lines 66–71.** Figure check: the model the figures use reproduces `results/results.json`, and the saved training history has the app model's 56 epochs with the best at 36.
+
+```python
+ 66  from src import figures
+ 67  figures.check_numbers(figures.load())  # raises if the figures' model/results disagree with results/results.json
+ 68  h, r = json.load(open("results/training_history.json")), json.load(open("results/results.json"))
+ 69  check("figures: saved training history matches the app model (56 epochs, best 36)",
+ 70        (len(h["loss"]), int(np.argmin(h["val_loss"])) + 1) == (r["epochs_trained"], r["best_epoch"]))
+ 71  print("all checks passed")
+```
+
+## `app.py` (299 lines)
 
 *The Streamlit web app.*
 
@@ -1485,7 +1953,7 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
 150  """)
 ```
 
-**Lines 152–156.** Tab 2: the test scores (accuracy, precision, recall, F1), a note on why accuracy alone is not enough, the confusion matrix in words, the comparison graph and table, the choices graph, the learning curve, and a table of the final settings.
+**Lines 152–156.** Tab 2: the test scores (accuracy, precision, recall, F1), a note on why accuracy alone is not enough, the confusion matrix (graph and in words), the DNN vs traditional ML graph and table, the ROC curves, the grid search, the design checks and seed-variation graphs, the network diagram, the learning curve, and a table of the final settings.
 
 ```python
 152  # ---------------------------------------------------------------- 2. Results & graphs
@@ -1513,7 +1981,7 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
 169              "That is why we also look at recall and F1: they check that we actually find the failing students.")
 170  
 171      left, right = st.columns([2, 3])
-172      left.image("results/figures/confusion.png", width=340)
+172      left.image("results/figures/6_evaluation/confusion_matrix.png", width=360)
 173      right.markdown(f"""**Confusion matrix, in words**
 174  - **{tn}** passing students correctly predicted PASS
 175  - **{tp}** failing students correctly flagged AT RISK
@@ -1521,14 +1989,14 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
 177  - **{fn}** missed (predicted PASS but failed)""")
 178  
 179      st.markdown("**DNN vs traditional machine learning** (same students, same inputs, same 5-fold cross-validation)")
-180      st.image("results/figures/comparison.png")
+180      st.image("results/figures/6_evaluation/model_comparison.png")
 181      rows = {name: {"CV accuracy": r["cv"]["accuracy"] if r["cv"] else float("nan"), "CV F1": r["cv"]["f1"] if r["cv"] else float("nan"),
 182                     "Test accuracy": r["test"]["accuracy"], "Test precision": r["test"]["precision"],
 183                     "Test recall": r["test"]["recall"], "Test F1": r["test"]["f1"]} for name, r in report["models"].items()}
 184      st.dataframe(pd.DataFrame(rows).T.style.format("{:.3f}", na_rep="–"), width="stretch")
 ```
 
-**Lines 185–206.** The honest reading of the comparison: McNemar's test finds no significant difference between the DNN and any other model (smallest p = 0.34), so the DNN matches the traditional models rather than beating them.
+**Lines 185–214.** The honest reading of the comparison: McNemar's test finds no significant difference between the DNN and any other model (smallest p = 0.34), so the DNN matches the traditional models rather than beating them.
 
 ```python
 185      mc = {n: r["mcnemar_vs_dnn"]["p_value"] for n, r in extra["final_test"].items() if "mcnemar_vs_dnn" in r}
@@ -1537,122 +2005,138 @@ Files: `src/data.py` (step 1, data) → `src/model.py` (step 2, network) → `sr
 188                 "cross-validation all trained models have F1 between 0.75 and 0.77. The DNN matches the traditional models; it is "
 189                 "used because the project is about deep neural networks, not because it wins.")
 190  
-191      st.markdown("**Why these choices** (each tested with 5-fold cross-validation on the training students; green = chosen)")
-192      st.image("results/figures/choices.png")
-193      st.markdown("**How the network learned**")
-194      st.image("results/figures/learning_curve.png", width=620)
-195      s = report["settings"]
-196      st.markdown(f"""**The final network**
-197  | Part | Choice | Why |
-198  |---|---|---|
-199  | Inputs | {len(kept)} columns | Feature selection (tab 3) |
-200  | Hidden layers | {s['hidden'][0]} then {s['hidden'][1]} neurons | Best of the grid search |
-201  | Activation | {s['activation']} | Best in the activation test (graph above) |
-202  | Dropout | {s['dropout']} | Best of the grid search; stops the network memorising |
-203  | Output | 1 neuron, sigmoid | Gives a probability between 0 and 1 |
-204  | Loss | binary cross-entropy | Standard loss for yes/no predictions |
-205  | Optimizer | {s['optimizer']}, learning rate {s['learning_rate']} | Best in the optimizer test and grid search |
-206  | Early stopping | stop after 20 epochs without improvement | Trained {report['epochs_trained']} epochs, kept epoch {report['best_epoch']} |""")
+191      st.image("results/figures/6_evaluation/roc_curves.png", width=480,
+192               caption="ROC curves: every model ranks students almost equally well (AUC 0.92–0.96).")
+193  
+194      st.markdown("**Why these choices** (each tested with 5-fold cross-validation on the training students; green = chosen)")
+195      st.image("results/figures/5_experiments/grid_search.png")
+196      st.image("results/figures/5_experiments/design_checks.png",
+197               caption="Grey band = how much the score moves when only the random seed changes. Bars inside it are a tie.")
+198      st.image("results/figures/5_experiments/seed_variation.png")
+199      st.markdown("**The network and how it learned**")
+200      st.image("results/figures/4_model/architecture.png", width=620)
+201      st.image("results/figures/4_model/learning_curve.png",
+202               caption="Training loss sits above validation loss because dropout is on only during training.")
+203      s = report["settings"]
+204      st.markdown(f"""**The final network**
+205  | Part | Choice | Why |
+206  |---|---|---|
+207  | Inputs | {len(kept)} columns | Feature selection (tab 3) |
+208  | Hidden layers | {s['hidden'][0]} then {s['hidden'][1]} neurons | Best of the grid search |
+209  | Activation | {s['activation']} | Top of the activation test; sigmoid about the same, tanh worse (graph above) |
+210  | Dropout | {s['dropout']} | Best of the grid search; stops the network memorising |
+211  | Output | 1 neuron, sigmoid | Gives a probability between 0 and 1 |
+212  | Loss | binary cross-entropy | Standard loss for yes/no predictions |
+213  | Optimizer | {s['optimizer']}, learning rate {s['learning_rate']} | Best in the optimizer test and grid search |
+214  | Early stopping | stop after 20 epochs without improvement | Trained {report['epochs_trained']} epochs, kept epoch {report['best_epoch']} |""")
 ```
 
-**Lines 208–218.** Tab 3: how the inputs were chosen, the 5 / 10 / 20 / all results, and the information-score graph.
+**Lines 216–231.** Tab 3: how the inputs were chosen, the 5 / 10 / 20 / all results, and the graphs: information scores, number of inputs, permutation importance, without the grades, and the address check.
 
 ```python
-208  # ---------------------------------------------------------------- 3. Feature choices
-209  with tab_features:
-210      exp = report["experiments"]["features"]
-211      st.markdown(f"""**How we chose the inputs**
-212  1. All **32** inputs were considered. Text columns become 0/1 columns, so there are 45 columns in total.
-213  2. Each column gets an **information score**: how much it tells us about pass / at risk (mutual information), calculated on the training students only.
-214  3. We kept the **top {len(kept)}**. We tested keeping 5, 10, 20 or all 45 columns with cross-validation, and {report['k']} gave the best F1:
-215  """)
-216      st.table(pd.DataFrame({k: {"CV accuracy": f"{v['accuracy']:.3f}", "CV F1": f"{v['f1']:.3f}"} for k, v in exp.items()}).T
-217               .rename_axis("Columns kept"))
-218      st.image("results/figures/feature_scores.png", width=560)
+216  # ---------------------------------------------------------------- 3. Feature choices
+217  with tab_features:
+218      exp = report["experiments"]["features"]
+219      st.markdown(f"""**How we chose the inputs**
+220  1. All **32** inputs were considered. Text columns become 0/1 columns, so there are 45 columns in total.
+221  2. Each column gets an **information score**: how much it tells us about pass / at risk (mutual information), calculated on the training students only.
+222  3. We kept the **top {len(kept)}**. We tested keeping 5, 10, 20 or all 45 columns with cross-validation, and {report['k']} gave the best F1:
+223  """)
+224      st.table(pd.DataFrame({k: {"CV accuracy": f"{v['accuracy']:.3f}", "CV F1": f"{v['f1']:.3f}"} for k, v in exp.items()}).T
+225               .rename_axis("Columns kept"))
+226      st.image("results/figures/3_features/feature_scores.png", width=560)
+227      st.image("results/figures/3_features/feature_count.png", width=560)
+228      st.image("results/figures/3_features/permutation_importance.png",
+229               caption="Shuffling G2 or G1 hurts the model; shuffling the other three barely matters.")
+230      st.image("results/figures/3_features/without_grades.png")
+231      st.image("results/figures/3_features/address_check.png")
 ```
 
-**Lines 219–231.** Evidence that the input choice is right: without G1 and G2 the network is no better than always saying 'pass'; adding any one excluded input never helped; and the likelihood-ratio tests found no evidence that address adds anything.
+**Lines 232–244.** Evidence that the input choice is right: without G1 and G2 the network is no better than always saying 'pass'; adding any one excluded input never helped; and the likelihood-ratio tests found no evidence that address adds anything.
 
 ```python
-219      ng, add = extra["no_grades"], extra["add_one"]
-220      st.markdown(f"""**Checks that the choice is right** (cross-validation F1 on the training students)
-221  - **Without G1 and G2** the network scores only {ng['DNN, top 5 non-grade inputs']['mean']['f1']:.2f} F1 and
-222    {ng['DNN, top 5 non-grade inputs']['mean']['accuracy']:.1%} accuracy, about the same as always saying "pass" (84.6%).
-223    The grades carry almost all the information.
-224  - **Adding one more input to the 5 never helped:** """ + ", ".join(f"{n} {r['mean']['f1']:.3f}" for n, r in add.items()) + f""".
-225  - **Address, tested formally:** a likelihood-ratio test finds no evidence that address improves a model that already knows
-226    G2 (p = {extra['address_tests']['G2 alone + address']['p_value']:.2f}) or the 5 inputs
-227    (p = {extra['address_tests']['the 5 inputs + address']['p_value']:.2f}).
-228  """)
-229  
-230      info = report["info_scores"]
-231      ranked = sorted(info, key=info.get, reverse=True)
+232      ng, add = extra["no_grades"], extra["add_one"]
+233      st.markdown(f"""**Checks that the choice is right** (cross-validation F1 on the training students)
+234  - **Without G1 and G2** the network scores only {ng['DNN, top 5 non-grade inputs']['mean']['f1']:.2f} F1 and
+235    {ng['DNN, top 5 non-grade inputs']['mean']['accuracy']:.1%} accuracy, about the same as always saying "pass" (84.6%).
+236    The grades carry almost all the information.
+237  - **Adding one more input to the 5 never helped:** """ + ", ".join(f"{n} {r['mean']['f1']:.3f}" for n, r in add.items()) + f""".
+238  - **Address, tested formally:** a likelihood-ratio test finds no evidence that address improves a model that already knows
+239    G2 (p = {extra['address_tests']['G2 alone + address']['p_value']:.2f}) or the 5 inputs
+240    (p = {extra['address_tests']['the 5 inputs + address']['p_value']:.2f}).
+241  """)
+242  
+243      info = report["info_scores"]
+244      ranked = sorted(info, key=info.get, reverse=True)
 ```
 
-**Lines 233–236.** Finds an input's best information score and its rank out of 45.
+**Lines 246–249.** Finds an input's best information score and its rank out of 45.
 
 ```python
-233      def evidence(f):
-234          cols = [c for c in info if c == f or c.startswith(f + "_")]
-235          best = max(cols, key=info.get)
-236          return info[best], ranked.index(best) + 1
+246      def evidence(f):
+247          cols = [c for c in info if c == f or c.startswith(f + "_")]
+248          best = max(cols, key=info.get)
+249          return info[best], ranked.index(best) + 1
 ```
 
-**Lines 238–249.** The lookup box: shows whether the input is used, its reason, score and rank, and the fail rate for each of its values.
+**Lines 251–262.** The lookup box: shows whether the input is used, its reason, score and rank, and the fail rate for each of its values.
 
 ```python
-238      pick = st.selectbox("Ask about any input", FEATURES, index=FEATURES.index("address"),
-239                          format_func=lambda f: f"{DESCRIPTIONS[f]} ({f})")
-240      score, rank = evidence(pick)
-241      with st.container(border=True):
-242          st.markdown(f"**{DESCRIPTIONS[pick]}** is **{'USED' if pick in used else 'NOT USED'}** by the model.  \n{REASONS[pick]}")
-243          a, b = st.columns(2)
-244          a.metric("Information score", f"{score:.3f}")
-245          b.metric("Rank", f"{rank} of 45", help=f"The top {len(kept)} are kept")
-246          if train[pick].nunique() <= 6:
-247              rates = train.groupby(pick).at_risk.agg(["mean", "size"])
-248              st.table(pd.DataFrame({"At-risk rate": rates["mean"].map("{:.0%}".format), "Students": rates["size"]})
-249                       .rename(index=lambda v: CHOICES.get(pick, {}).get(v, v)))
+251      pick = st.selectbox("Ask about any input", FEATURES, index=FEATURES.index("address"),
+252                          format_func=lambda f: f"{DESCRIPTIONS[f]} ({f})")
+253      score, rank = evidence(pick)
+254      with st.container(border=True):
+255          st.markdown(f"**{DESCRIPTIONS[pick]}** is **{'USED' if pick in used else 'NOT USED'}** by the model.  \n{REASONS[pick]}")
+256          a, b = st.columns(2)
+257          a.metric("Information score", f"{score:.3f}")
+258          b.metric("Rank", f"{rank} of 45", help=f"The top {len(kept)} are kept")
+259          if train[pick].nunique() <= 6:
+260              rates = train.groupby(pick).at_risk.agg(["mean", "size"])
+261              st.table(pd.DataFrame({"At-risk rate": rates["mean"].map("{:.0%}".format), "Students": rates["size"]})
+262                       .rename(index=lambda v: CHOICES.get(pick, {}).get(v, v)))
 ```
 
-**Lines 251–254.** A table of all 32 inputs: used or not, rank, and reason.
+**Lines 264–267.** A table of all 32 inputs: used or not, rank, and reason.
 
 ```python
-251      st.markdown("**All 32 inputs**")
-252      table = pd.DataFrame([{"Input": DESCRIPTIONS[f], "Used": "yes" if f in used else "no", "Rank": evidence(f)[1],
-253                             "Why": REASONS[f]} for f in FEATURES]).sort_values("Rank").set_index("Input")
-254      st.table(table)
+264      st.markdown("**All 32 inputs**")
+265      table = pd.DataFrame([{"Input": DESCRIPTIONS[f], "Used": "yes" if f in used else "no", "Rank": evidence(f)[1],
+266                             "Why": REASONS[f]} for f in FEATURES]).sort_values("Rank").set_index("Input")
+267      st.table(table)
 ```
 
-**Lines 256–283.** Tab 4: project, data source, method and a responsible-use note.
+**Lines 269–299.** Tab 4: project, data source, method, why Portuguese (with the two dataset graphs), limitations and a responsible-use note.
 
 ```python
-256  # ---------------------------------------------------------------- 4. About
-257  with tab_about:
-258      st.markdown("""
-259  **Project.** Student Academic Performance Prediction using Deep Neural Networks · 24CAI0306 Deep Neural Networks ·
-260  B.E. CSE-AIML, Semester 5 · Kavin Thakur.
-261  
-262  **Data.** UCI Student Performance dataset (Portuguese course): 649 students from two schools in Portugal, 2005–06
-263  (P. Cortez and A. Silva, 2008, CC BY 4.0). AT RISK means a final grade G3 below 10 out of 20.
-264  
-265  **Method.** 80% of students for training, 20% kept aside for testing. Text columns one-hot encoded, numbers standardised,
-266  top columns chosen by information score. A Keras neural network (Dense + Dropout layers, sigmoid output) chosen by
-267  grid search with 5-fold cross-validation, and compared with logistic regression, a decision tree and a random forest.
-268  
-269  **Why the Portuguese data?** More students (649 vs 395 in Maths), a bigger test set (130 vs 79), and fewer unexplained
-270  zero grades (15 vs 38). The two files can't be safely combined: 382 students appear in both, without an ID.
-271  
-272  **How good is it?** The app's model is right for 93.1% of the 130 test students and catches 15 of 20 failing students.
-273  Logistic regression, a decision tree, random forest and an SVM do equally well (no significant difference).
+269  # ---------------------------------------------------------------- 4. About
+270  with tab_about:
+271      st.markdown("""
+272  **Project.** Student Academic Performance Prediction using Deep Neural Networks · 24CAI0306 Deep Neural Networks ·
+273  B.E. CSE-AIML, Semester 5 · Kavin Thakur.
 274  
-275  **Limitations.**
-276  - It relies almost entirely on the period grades G1 and G2, so it is a mid-year warning, not an admission-time one.
-277  - 649 students from two schools in one year.
-278  - "School" partly reflects background (rural, parents' education).
-279  
-280  **Use responsibly.** Use it to start a conversation with a student, never to decide something about them.
+275  **Data.** UCI Student Performance dataset (Portuguese course): 649 students from two schools in Portugal, 2005–06
+276  (P. Cortez and A. Silva, 2008, CC BY 4.0). AT RISK means a final grade G3 below 10 out of 20.
+277  
+278  **Method.** 80% of students for training, 20% kept aside for testing. Text columns one-hot encoded, numbers standardised,
+279  top columns chosen by information score. A Keras neural network (Dense + Dropout layers, sigmoid output) chosen by
+280  grid search with 5-fold cross-validation, and compared with logistic regression, a decision tree and a random forest.
 281  
-282  Code: github.com/auraCodesKM/student-performance-dnn
-283  """)
+282  **Why the Portuguese data?** More students (649 vs 395 in Maths), a bigger test set (130 vs 79), and fewer unexplained
+283  zero grades (15 vs 38). The two files can't be safely combined: 382 students appear in both, without an ID.
+284  On Maths the one-line rule "G2 < 10" beats the same network; on Portuguese the network beats the rule.
+285  
+286  **How good is it?** The app's model is right for 93.1% of the 130 test students and catches 15 of 20 failing students.
+287  Logistic regression, a decision tree, random forest and an SVM do equally well (no significant difference).
+288  
+289  **Limitations.**
+290  - It relies almost entirely on the period grades G1 and G2, so it is a mid-year warning, not an admission-time one.
+291  - 649 students from two schools in one year.
+292  - "School" partly reflects background (rural, parents' education).
+293  
+294  **Use responsibly.** Use it to start a conversation with a student, never to decide something about them.
+295  
+296  Code: github.com/auraCodesKM/student-performance-dnn
+297  """)
+298      st.image("results/figures/1_dataset/dataset_comparison.png")
+299      st.image("results/figures/1_dataset/rule_vs_model_by_subject.png")
 ```

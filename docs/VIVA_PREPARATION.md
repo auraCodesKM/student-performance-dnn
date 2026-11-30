@@ -184,7 +184,7 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 **C3. Are there strong correlations between inputs?**
 - **Say:** "G1 and G2 (0.86), mother's and father's education (0.65), workday and weekend alcohol (0.62)."
 - **Deeper:** Correlated inputs carry overlapping information, which is why some of them add nothing once the other is known (e.g. Walc vs Dalc).
-- **Evidence:** `eda_correlations_heatmap.png`.
+- **Evidence:** `correlation_heatmap.png`.
 - **Follow-up:** "Is that multicollinearity a problem?"
 - **Don't claim:** that correlated features must be removed.
 
@@ -221,7 +221,7 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 **C8. How did grades behave?**
 - **Say:** "The final grades are mostly 8–15. G2 vs G3 is almost a straight line (correlation 0.92), apart from the dropouts at 0."
 - **Deeper:** Most mass is 8–15; the few at 0 are the likely dropouts; G2 and G3 lie close to the diagonal.
-- **Evidence:** `g2_vs_g3.png`, `g3_distribution.png`.
+- **Evidence:** `g2_vs_g3.png`, `target_distribution.png`.
 - **Follow-up:** "Then why not just use G2?" (see G5)
 - **Don't claim:** that G3 is exactly G2 — 15 students dropped to 0.
 
@@ -235,7 +235,7 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 **C10. Did you compare Portuguese and Maths visually?**
 - **Say:** "Yes. The grade distributions show Maths has more fails (33% vs 15%) and more zero grades."
 - **Deeper:** Maths: 33% fail and 38 zeros; Portuguese: 15% fail and 15 zeros.
-- **Evidence:** `results/figures/eda_subjects.png`.
+- **Evidence:** `results/figures/1_dataset/dataset_comparison.png`.
 - **Follow-up:** "Why is Maths harder?" → not knowable from this data.
 - **Don't claim:** that one subject's students are weaker overall — many are the same students.
 ---
@@ -325,7 +325,7 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 **D12. Is the project reproducible?**
 - **Say:** "Yes, on the same library versions. A fixed seed (42) is used for the split, the network and the folds. Retraining on my laptop gives exactly the same model. Other library versions give a slightly different retrained model, but the saved app model gives 93.1% everywhere."
 - **Deeper:** Seeds fix NumPy, Python and PyTorch random numbers; different library versions can still draw different numbers.
-- **Evidence:** Notebook section 12: 0 of 130 predictions differ locally. Kaggle: same test students (same fingerprint).
+- **Evidence:** Notebook section 7 ("Training it live"): 0 of 130 predictions differ locally. Kaggle: same test students (same fingerprint).
 - **Follow-up:** "Why is Kaggle different then?" (see I8)
 - **Don't claim:** bit-identical retraining on any computer.
 
@@ -855,7 +855,7 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 - **Say:** "The one trained by `python -m src.train` on all 519 training students with seed 42: 93.1% test accuracy, 15 of 20 caught."
 - **Deeper:** Trained once on all 519 training students after all choices; saved by src/train.py.
 - **Evidence:** results.json; tests confirm 121/130 and 15/20.
-- **Follow-up:** "Could you retrain it now and get the same?" → yes, on the same versions (shown in notebook section 12).
+- **Follow-up:** "Could you retrain it now and get the same?" → yes, on the same versions (shown in notebook section 7).
 - **Don't claim:** that it is the Kaggle-retrained model.
 
 **I10. Could it be deployed for real?**

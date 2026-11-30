@@ -37,7 +37,7 @@ GitHub: github.com/auraCodesKM/student-performance-dnn · Kaggle: kaggle.com/cod
 | `src/eda.py` | Data checks, Portuguese vs Maths, correlations, VIF, graphs |
 | `src/reasons.py` | Why each input is or is not used |
 | `app.py` | Streamlit app (Predict, Results & graphs, Feature choices, About) |
-| `tests/test_project.py` | 15 automated checks |
+| `tests/test_project.py` | 16 automated checks |
 | `models/` | `preprocessor.joblib`, `dnn.keras`, `dnn_weights.npz` (version-proof copy) |
 | `results/` | `results.json`, `experiments_extra.json`, `eda_summary.json`, figures, reproducibility CSVs |
 
@@ -249,11 +249,11 @@ See the decision table in `MODEL_ARCHITECTURE.md` section 3. Each row gives: wha
 | Time | Say | Show |
 |---|---|---|
 | 0:00 | "I built an early-warning system that predicts whether a student will fail the year, so teachers can help in time." | App title |
-| 0:45 | "The data is UCI Student Performance, Portuguese course: 649 students, 32 inputs in four groups. I chose Portuguese over Maths because it has more students, a bigger test set and fewer unexplained zero grades. I didn't merge the files because 382 students are in both and the two subjects are different targets." | `eda_subjects.png` |
-| 2:00 | "15% fail, so always saying 'pass' is already 85% accurate. That's why I judge models by F1 and recall. There are no missing values. The zero grades look like dropouts, and I kept them." | `g3_distribution.png` |
-| 3:00 | "I split 80/20 first. Then, learning only from the training students, I one-hot encoded the categories, standardised the numbers, and kept the 5 columns with the highest mutual information. Cross-validation showed 5 inputs beat 20 or all 45." | Notebook section 5; feature tab |
-| 4:15 | "The network is 5 → 16 → 8 → 1, with ReLU, 40% dropout and a sigmoid output: 241 parameters. It is trained with Adam and binary cross-entropy, with early stopping on a validation set." | Architecture diagram |
-| 5:30 | "Every setting was chosen by 5-fold cross-validation. Later I re-checked each choice, including different random seeds. Few inputs, Adam over plain SGD, and some dropout are clearly better. Many other differences are within the noise of the random start." | `choices.png`, `extra_experiments.png` |
+| 0:45 | "The data is UCI Student Performance, Portuguese course: 649 students, 32 inputs in four groups. I chose Portuguese over Maths because it has more students, a bigger test set and fewer unexplained zero grades. I didn't merge the files because 382 students are in both and the two subjects are different targets." | `dataset_comparison.png` |
+| 2:00 | "15% fail, so always saying 'pass' is already 85% accurate. That's why I judge models by F1 and recall. There are no missing values. The zero grades look like dropouts, and I kept them." | `target_distribution.png` |
+| 3:00 | "I split 80/20 first. Then, learning only from the training students, I one-hot encoded the categories, standardised the numbers, and kept the 5 columns with the highest mutual information. Cross-validation showed 5 inputs beat 20 or all 45." | Notebook sections 4–5 (`feature_scores.png`); feature tab |
+| 4:15 | "The network is 5 → 16 → 8 → 1, with ReLU, 40% dropout and a sigmoid output: 241 parameters. It is trained with Adam and binary cross-entropy, with early stopping on a validation set." | `architecture.png` (notebook section 6) |
+| 5:30 | "Every setting was chosen by 5-fold cross-validation. Later I re-checked each choice, including different random seeds. Few inputs, Adam over plain SGD, and some dropout are clearly better. Many other differences are within the noise of the random start." | `grid_search.png`, `design_checks.png` |
 | 6:45 | **Demo:** "A typical student: PASS. G1 and G2 of 6: AT RISK, 93%. A 9/9 student is borderline: changing higher education and school tips them to AT RISK." | App, Predict tab |
 | 8:00 | "On 130 unseen students the app's model is 93.1% accurate and catches 15 of 20 failing students. The traditional models do as well: no significant difference. Retrained elsewhere the score varies between 90 and 94%, which explains Kaggle's 92.3%." | Results tab |
 | 9:00 | "Limitations: it relies on mid-year grades, the data is small and old, and school partly reflects background. So it should only start conversations, never make decisions." | About tab |
@@ -294,10 +294,11 @@ See the decision table in `MODEL_ARCHITECTURE.md` section 3. Each row gives: wha
 cd ~/Desktop/DNN && source .venv/bin/activate         # or: python3.12 -m venv .venv && pip install -r requirements.txt
 streamlit run app.py                                   # the app (http://localhost:8501)
 jupyter lab student_performance_dnn.ipynb              # the notebook (runs in under a minute)
-python tests/test_project.py                           # 15 automated checks
-python -m src.eda                                      # EDA graphs + results/eda_summary.json
+python tests/test_project.py                           # 16 automated checks
+python -m src.eda                                      # EDA numbers -> results/eda_summary.json
 python -m src.train                                    # original experiments + final model (about 25 min; overwrites models/)
 python -m src.experiments                              # NEW checks (about 10 min)
+python -m src.figures                                  # redraw every graph (about 1 min)
 ```
 
 Keras must run on PyTorch. The project's files set `KERAS_BACKEND=torch` themselves. If you import Keras yourself, set it first:
