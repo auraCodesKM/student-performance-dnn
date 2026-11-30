@@ -332,3 +332,39 @@ See notebook section 7 ("Training it live") and `results/reproducibility_predict
 - **The model that powers the app is the 93.1% model on every computer.**
 
 **One more cross-version finding:** Keras 3.13 (Kaggle) **cannot open** `models/dnn.keras` saved by Keras 3.15. The newer file format stores extra settings for the He initialiser that the older version doesn't recognise. `train.py` therefore also saves `models/dnn_weights.npz` (plain NumPy arrays), and the notebook rebuilds the identical network and loads those weights. `tests/test_project.py` checks that it gives identical predictions.
+
+---
+
+## 11. NEW: the professor's checklist (Leaky ReLU, class weights, regression)
+
+Run with `python -m src.experiments checklist` (about 4 minutes) → `results/checklist_experiments.json`. Same 519 training students, same 5 folds, same settings (5 inputs, 16-8, dropout 0.4, Adam 0.01). The app model is unchanged.
+
+### 11.1 Leaky ReLU and class weights (5-fold CV, the same 5 seeds each)
+
+| Variant | Mean CV F1 | F1 range over seeds | Precision | Recall | Accuracy |
+|---|---|---|---|---|---|
+| ReLU (app settings) | **0.738** | 0.718–0.767 | 0.764 | 0.735 | 0.922 |
+| Leaky ReLU (negative slope 0.2) | 0.734 | 0.716–0.744 | 0.785 | 0.708 | 0.923 |
+| ReLU + class weights (pass 0.59, at risk 3.24) | 0.729 | 0.708–0.741 | 0.759 | 0.720 | 0.919 |
+
+- **Leaky ReLU: tie.** It prevents dead neurons, but the app model has only 1 dead neuron of 8 in layer 2.
+- **Class weights: tie, and recall did not rise.** Weights = n ÷ (2 × class size), so both classes count equally in the loss. A likely reason (not tested separately): the at-risk students the model misses are mostly dropouts or borderline cases.
+- **Test set, for information** (one run, seed 42): Leaky ReLU 0.923 accuracy, F1 0.750; ReLU + class weights 0.931 accuracy, F1 0.769 (the same as the app model).
+
+![Leaky ReLU and class weights](../results/figures/5_experiments/leaky_relu_and_class_weights.png)
+
+### 11.2 Regression: predicting the final grade G3
+
+Same network, but a **linear output** and **MSE loss**; same 5 inputs. MAE = average error in marks; R² = share of grade variation explained (1 = perfect, 0 = no better than the average).
+
+| Model | CV MAE | CV RMSE | CV R² | Test MAE | Test R² | Test as pass/fail: accuracy / precision / recall |
+|---|---|---|---|---|---|---|
+| DNN regression (5 seeds) | 0.93–1.22 (mean 1.10) | 1.42–1.71 | 0.70–0.79 (mean 0.74) | 1.21 | 0.76 | 0.838 / 0.487 / 0.95 |
+| **Linear regression** | **0.80** | **1.21** | **0.85** | 0.81 | 0.84 | 0.869 / 0.545 / 0.90 |
+| Rule: G3 = G2 | 0.77 | 1.28 | 0.83 | 0.75 | 0.84 | 0.800 / 0.432 / 0.95 |
+| Always the average grade | 2.36 | 3.14 | 0.00 | 2.60 | 0.00 | 0.846 / 0 / 0 |
+
+- **The DNN regression works** (test: off by 1.21 marks on average, R² 0.76) **but linear regression is better.** G3 is nearly a straight-line function of G2 (correlation 0.92), which is what linear regression models; the network's settings were tuned for classification.
+- **As a warning system** (AT RISK if the predicted mark < 10), regression catches 19 of 20 at-risk test students but raises many false alarms (precision 0.49). The classification model (accuracy 0.931, precision 0.789) is the better tool for the app.
+
+![Regression](../results/figures/6_evaluation/regression.png)

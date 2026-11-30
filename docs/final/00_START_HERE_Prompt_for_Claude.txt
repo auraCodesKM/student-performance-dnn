@@ -24,8 +24,8 @@ WHAT EACH FILE IS
 06_Mathematical_Explanation.pdf   The maths of the network, with a worked example using the real weights
 07_Experiments_and_Results.pdf    Every experiment, model comparison, and the laptop vs Kaggle investigation
 08_Code_Explained.pdf             Every line of code explained
-09_Notebook_with_Outputs.pdf      The Jupyter/Kaggle notebook (13 sections) with all its outputs and 22 graphs
-10_Viva_Preparation.pdf           129 viva questions with answers, follow-ups and what not to claim
+09_Notebook_with_Outputs.pdf      The Jupyter/Kaggle notebook (13 sections) with all its outputs and 24 graphs
+10_Viva_Preparation.pdf           144 viva questions with answers, follow-ups and what not to claim
 11_Limitations.pdf                Limitations and ethics
 12_Project_Defence_Report.pdf     Final report: summary, 10-minute script, 2-minute explanation, revision sheet
 13_Why_Portuguese_not_Maths.pdf   Full reasoning + proof test for choosing the Portuguese file (has its own short prompt at the top)

@@ -9,7 +9,7 @@ Course project for 24CAI0306 Deep Neural Networks (B.E. CSE-AIML, Semester 5).
 | [`GUIDE.md`](docs/GUIDE.md) | **Start here.** Everything in plain words: data, choices and why, results, app, how to present, questions and answers |
 | [`CODE_EXPLAINED.md`](docs/CODE_EXPLAINED.md) | Every line of code with a simple explanation |
 | [`PROJECT_DEFENCE_REPORT.md`](docs/PROJECT_DEFENCE_REPORT.md) | Final report: summary, decisions, evidence, 10-minute script, revision sheet |
-| [`VIVA_PREPARATION.md`](docs/VIVA_PREPARATION.md) | 129 viva questions with answers |
+| [`VIVA_PREPARATION.md`](docs/VIVA_PREPARATION.md) | 144 viva questions with answers |
 | [`DATASET_AND_EDA.md`](docs/DATASET_AND_EDA.md), [`MODEL_ARCHITECTURE.md`](docs/MODEL_ARCHITECTURE.md), [`MATHEMATICAL_EXPLANATION.md`](docs/MATHEMATICAL_EXPLANATION.md), [`EXPERIMENTS_AND_RESULTS.md`](docs/EXPERIMENTS_AND_RESULTS.md), [`LIMITATIONS.md`](docs/LIMITATIONS.md) | Detail for each topic |
 | [`student_performance_dnn.ipynb`](student_performance_dnn.ipynb) | The notebook: 13 sections from dataset choice to conclusion (also on [Kaggle](https://www.kaggle.com/code/kavinthakurkm/student-performance-dnn)) |
 | [`NOTEBOOK_EXPLAINED.md`](docs/NOTEBOOK_EXPLAINED.md) | The notebook section by section: every cell, figure and number |
@@ -37,6 +37,8 @@ Course project for 24CAI0306 Deep Neural Networks (B.E. CSE-AIML, Semester 5).
 
 Confusion matrix of the neural network: 106 passes correct, 15 of 20 failing students caught, 4 false alarms, 5 missed.
 
+Also tested (the professor's checklist): **Leaky ReLU** and **class weights** tie with the app's settings; a **regression** version predicts the final grade within 1.21 marks on average (test R² 0.76), but linear regression is more accurate (see `docs/EXPERIMENTS_AND_RESULTS.md` section 11).
+
 ![DNN vs traditional ML](results/figures/6_evaluation/model_comparison.png)
 
 ![Confusion matrix and metrics](results/figures/6_evaluation/confusion_matrix.png)
@@ -60,8 +62,9 @@ jupyter lab student_performance_dnn.ipynb    # the notebook (13 sections, runs i
 python -m src.train                          # redo all experiments and training (about 25 minutes)
 python -m src.eda                            # data checks (+ results/eda_summary.json)
 python -m src.experiments                    # NEW checks of every decision (about 10 minutes)
+python -m src.experiments checklist          # Leaky ReLU, class weights, regression version (about 4 minutes)
 python -m src.figures                        # redraw every graph from the saved results (about 1 minute)
-python tests/test_project.py                 # 17 checks that the project does what the docs say
+python tests/test_project.py                 # 18 checks that the project does what the docs say
 ```
 
 ## Files

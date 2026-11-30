@@ -390,7 +390,7 @@ Project, data source, method, and a responsible-use note.
 | `MODEL_ARCHITECTURE.md` | The full pipeline and every component with its alternatives and evidence |
 | `MATHEMATICAL_EXPLANATION.md` | Neurons, matrices, a forward pass with the real weights, the loss, backpropagation, Adam |
 | `EXPERIMENTS_AND_RESULTS.md` | Every experiment (original and NEW), the model comparison, and the Kaggle vs local investigation |
-| `VIVA_PREPARATION.md` | 129 questions with answers, evidence, follow-ups and what not to claim |
+| `VIVA_PREPARATION.md` | 144 questions with answers, evidence, follow-ups and what not to claim |
 | `LIMITATIONS.md` | Limitations and ethics |
 | `PROJECT_DEFENCE_REPORT.md` | Summary report, 10-minute script, 2-minute explanation, one-page revision sheet |
 

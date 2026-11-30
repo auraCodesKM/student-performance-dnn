@@ -3,7 +3,7 @@
 > **Context prompt for Claude** (paste together with this PDF and 09_Notebook_with_Outputs.pdf):
 > "This explains every section of my DNN project notebook: each code cell, each figure and each number. Teach it to me one section at a time in simple English. After each section, ask me 3 cross-questions the way a strict professor would ('what is this?', 'why?', 'why not X?') and correct my answers. Use only the numbers in these files."
 
-The notebook is `student_performance_dnn.ipynb` (same file on GitHub and Kaggle). It has 13 sections, runs in about 30 seconds, and shows 22 figures, each once.
+The notebook is `student_performance_dnn.ipynb` (same file on GitHub and Kaggle). It has 13 sections, runs in about 30 seconds, and shows 24 figures, each once.
 
 **Where things come from:**
 
@@ -13,6 +13,7 @@ The notebook is `student_performance_dnn.ipynb` (same file on GitHub and Kaggle)
 | The original experiments (inputs, grid, activation, optimizer) | `results/results.json` from `python -m src.train` | about 25 min |
 | The extra checks (seeds, dropout, layers, models, McNemar, importance) | `results/experiments_extra.json` from `python -m src.experiments` | about 10 min |
 | Portuguese vs Maths model test | `results/subject_comparison.json` from `python -m src.experiments subjects` | about 3 min |
+| The professor's checklist: Leaky ReLU, class weights, regression | `results/checklist_experiments.json` from `python -m src.experiments checklist` | about 4 min |
 | Every figure | drawn by `src/figures.py` from the files above and the saved app model | about 1 min |
 
 **Safety net:** the first cell calls `F.check_numbers(d)`. It stops the notebook if the saved app model no longer gives 121 of 130 correct and the saved confusion matrix. So no figure can show a stale or invented number.
@@ -190,7 +191,18 @@ The notebook is `student_performance_dnn.ipynb` (same file on GitHub and Kaggle)
 
 **Say:** "I re-tested every choice. Some alternatives are clearly worse (tanh, plain SGD, no dropout, many inputs). Others are a tie, and I say so."
 
-**Don't claim:** "ReLU is the best activation" or "two layers are necessary".
+**8.1 Leaky ReLU and class weights** (the same 5 seeds each; figure `leaky_relu_and_class_weights`):
+
+| Variant | Mean CV F1 | Precision | Recall |
+|---|---|---|---|
+| ReLU (app) | 0.738 | 0.764 | 0.735 |
+| Leaky ReLU (slope 0.2 for negatives) | 0.734 | 0.785 | 0.708 |
+| ReLU + class weights (at risk 3.24, pass 0.59) | 0.729 | 0.759 | 0.720 |
+
+- Both are **ties**. Leaky ReLU fixes dead neurons, but there was only 1. Class weights did not raise recall.
+- The design-checks figure now also shows Leaky ReLU in the activation panel (0.744 with seed 42).
+
+**Don't claim:** "ReLU is the best activation", "two layers are necessary", or "class weights improved recall".
 
 ---
 
@@ -264,6 +276,15 @@ The notebook is `student_performance_dnn.ipynb` (same file on GitHub and Kaggle)
 
 **Don't claim:** "The DNN is the best model." (The decision tree has a higher test accuracy, 0.938, and none of the differences is significant.)
 
+**11.2 Regression version.** Same network, but a **linear output** and **MSE loss**, predicting the mark G3. Two tables (CV and test) and figure `regression`:
+- Left: predicted vs actual G3 for the test students. Points near the dotted diagonal are good predictions; the far-left points are G3 = 0/1 dropouts.
+- Right: CV MAE: always the average 2.36, rule G3 = G2 0.77, **linear regression 0.80 (R² 0.85)**, DNN regression 1.10 (R² 0.74, mean of 5 seeds).
+- Test: DNN regression MAE **1.21 marks**, R² **0.76**. Read as pass/fail it catches 19 of 20 at-risk students but with precision 0.49.
+
+**Say:** "I built a regression version too. It predicts the mark within about 1.2 marks, but linear regression is more accurate because G3 is almost a straight line of G2. For the warning system the classifier is better."
+
+**Don't claim:** "The regression DNN beats linear regression." 
+
 ---
 
 ## Section 12. Findings and limitations
@@ -288,7 +309,7 @@ A one-table summary of the whole project (data, target, preprocessing, inputs, m
 
 ---
 
-## The 22 figures at a glance
+## The 24 figures at a glance
 
 | Folder | Figure | One-line message |
 |---|---|---|
@@ -308,11 +329,13 @@ A one-table summary of the whole project (data, target, preprocessing, inputs, m
 | 4_model | learning_curve | Best epoch 36 of 56; dropout keeps training loss higher |
 | 5_experiments | grid_search | 16-8 / dropout 0.4 / lr 0.01 wins (0.767) |
 | 5_experiments | design_checks | tanh, plain SGD, no dropout worse; the rest ties |
+| 5_experiments | leaky_relu_and_class_weights | Leaky ReLU and class weights tie with ReLU |
 | 5_experiments | seed_variation | Seed alone: CV 0.718–0.767, test 0.900–0.938 |
 | 6_evaluation | confusion_matrix | 121 / 130 correct, 15 / 20 caught |
 | 6_evaluation | metrics | All six metrics vs the 0.846 baseline |
 | 6_evaluation | probability_distribution | Most mistakes sit near 0.5 |
 | 6_evaluation | roc_curves | All models AUC 0.92–0.96 |
 | 6_evaluation | model_comparison | Statistical tie (McNemar p ≥ 0.34) |
+| 6_evaluation | regression | Predicts G3 within 1.2 marks; linear regression better |
 
 All figures: `python -m src.figures` (about 1 minute; trains nothing new). The Streamlit app shows the same files.

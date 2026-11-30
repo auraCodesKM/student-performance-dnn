@@ -1,4 +1,4 @@
-# Viva preparation: 129 questions with answers
+# Viva preparation: 144 questions with answers
 
 **Each question has six parts:**
 - **Say:** a natural spoken answer.
@@ -971,3 +971,117 @@ All evidence comes from the repository (`results/results.json`, `results/experim
 - **Evidence:** 93.1% test accuracy; no leakage (tests); tie with baselines (McNemar).
 - **Follow-up:** "What's the one thing you're proudest of?" → the honest evaluation.
 - **Don't claim:** 'best model' or 'state of the art'.
+
+## K. The professor's checklist questions
+
+**K1. Why did you choose this dataset?**
+- **Say:** "It's the standard UCI Student Performance dataset, and I took the larger of its two files, Portuguese: 649 students vs 395 in Maths. That gives a bigger test set (130 vs 79) and fewer unexplained zero grades (15 vs 38). I also tested my model on Maths: a one-line rule 'fail if G2 < 10' beats the network there, while on Portuguese the network beats the rule."
+- **Deeper:** One test student is worth 0.8% of accuracy on Portuguese vs 1.3% on Maths.
+- **Maths:** CV accuracy, Maths: rule 0.924 vs DNN 0.889–0.902; Portuguese: DNN 0.915–0.925 vs rule 0.896.
+- **Evidence:** `results/subject_comparison.json`; figures `1_dataset/`.
+- **Follow-up:** "Why not merge both?" → 382 students are in both files with no ID (leakage risk) and the subjects are different targets.
+- **Don't claim:** that Maths gave a worse F1 (its F1 is higher because a third of students fail).
+
+**K2. Which model did you use?**
+- **Say:** "A Keras feed-forward network, 5 → 16 → 8 → 1: ReLU hidden layers with He initialisation and 40% dropout, a sigmoid output, 241 parameters. Adam with learning rate 0.01, binary cross-entropy, batch 32, early stopping. I also built a regression version with a linear output and MSE loss."
+- **Deeper:** Compared against logistic regression, decision tree, random forest, SVM (classification) and linear regression (regression).
+- **Maths:** 5×16+16 = 96, 16×8+8 = 136, 8+1 = 9.
+- **Evidence:** notebook sections 6, 11.
+- **Follow-up:** "Is it better than the others?" → statistically tied (McNemar p ≥ 0.34).
+- **Don't claim:** that the DNN is the best model.
+
+**K3. Did you implement both regression and classification?**
+- **Say:** "Yes. Classification predicts pass / at risk and powers the app: 93.1% test accuracy. Regression predicts the mark G3 with the same network, but a linear output and MSE loss: on the test students it's off by 1.21 marks on average with R² 0.76. Linear regression does better (CV MAE 0.80 vs 1.10), because G3 is nearly a straight line of G2."
+- **Deeper:** Read as pass/fail, the regression catches 19 of 20 at-risk students but with precision 0.49, so classification is the better tool for a warning system.
+- **Maths:** MAE = mean |y − ŷ|; RMSE = √mean (y − ŷ)²; R² = 1 − SSE/SST.
+- **Evidence:** EXPERIMENTS_AND_RESULTS.md section 11.2; `6_evaluation/regression.png`.
+- **Follow-up:** "Why is the DNN worse at regression?" → its settings were tuned for classification, and the relationship is almost linear.
+- **Don't claim:** that the regression network beats linear regression.
+
+**K4. What do the graphs tell?**
+- **Say:** "The grade distribution shows only 15.4% fail, so the data is imbalanced. The G2-vs-G3 scatter shows G2 almost decides the final grade (r = 0.92). The information-score chart picks G2, G1, failures, school and higher-education plans. The learning curve shows the best epoch 36 of 56, and training loss above validation loss because of dropout. The confusion matrix: 106 correct passes, 15 of 20 caught, 4 false alarms, 5 missed. The comparison and ROC graphs show all models are about equal (AUC 0.92–0.96)."
+- **Deeper:** Permutation importance confirms the model relies on G2 then G1.
+- **Evidence:** notebook sections 3–12; NOTEBOOK_EXPLAINED.md.
+- **Follow-up:** "Which graph matters most?" → the confusion matrix, because it shows the real mistakes.
+- **Don't claim:** that a graph shows causation.
+
+**K5. Was the data balanced? How did you handle it?**
+- **Say:** "No: 549 pass, 100 fail (84.6 / 15.4%). Always saying 'pass' already gets 84.6%. I handled it with a stratified split and stratified folds, choosing settings by F1 instead of accuracy, and reporting precision, recall, macro-F1 and ROC-AUC. I also tested class weights (3.24 for at risk, 0.59 for pass); they tied with no weights and did not raise recall, so I kept the simpler model."
+- **Deeper:** Class weight = n ÷ (2 × class size), so both classes contribute equally to the loss.
+- **Evidence:** EXPERIMENTS_AND_RESULTS.md 11.1: F1 0.729 vs 0.738, recall 0.72 vs 0.735.
+- **Follow-up:** "Why not SMOTE?" → only 80 failing training students; synthetic copies risk overfitting. Not tested.
+- **Don't claim:** that you oversampled, or that class weights helped.
+
+**K6. Did the dataset have missing or duplicated values?**
+- **Say:** "I checked with pandas: 0 missing values and 0 duplicate rows, so nothing to impute or remove. I also checked outliers: 21 students have more than 15 absences, but they're real and fail more often (24% vs 15%), so I kept them and scaled the column."
+- **Deeper:** The 15 students with G3 = 0 were also kept: they are real outcomes (likely dropouts), not errors.
+- **Evidence:** `audit()` output, notebook section 4.1; `2_eda/outliers_absences.png`.
+- **Follow-up:** "What would you do if there were missing values?" → median for numbers, most frequent for categories, fitted on training data only.
+- **Don't claim:** that you removed outliers.
+
+**K7. Why ReLU?**
+- **Say:** "ReLU = max(0, z): cheap, and its gradient is 1 for positive values, so it doesn't vanish like sigmoid's. It pairs with He initialisation. It had the top CV F1 (0.767)."
+- **Deeper:** Differences between ReLU, sigmoid and Leaky ReLU are within seed noise.
+- **Maths:** ReLU′(z) = 1 if z > 0, else 0; sigmoid′(z) ≤ 0.25.
+- **Evidence:** `5_experiments/design_checks.png`.
+- **Follow-up:** "Any downside?" → dead neurons; we have 1 of 8 in layer 2.
+- **Don't claim:** that ReLU was clearly the best.
+
+**K8. Why not sigmoid or Leaky ReLU?**
+- **Say:** "I tested both. Sigmoid in the hidden layers scored 0.762 vs 0.767, and Leaky ReLU 0.744 with seed 42, or 0.734 vs 0.738 averaged over 5 seeds: both ties. I kept ReLU as the simplest standard choice. Sigmoid is still used at the output, because it gives a 0–1 probability. Only tanh was clearly worse (0.684)."
+- **Deeper:** Leaky ReLU keeps 0.2·z for negative z, which avoids dead neurons, but there was only one to fix.
+- **Evidence:** EXPERIMENTS_AND_RESULTS.md 11.1; `leaky_relu_and_class_weights.png`.
+- **Follow-up:** "So why not Leaky ReLU?" → no measurable gain, and ReLU is simpler.
+- **Don't claim:** that sigmoid or Leaky ReLU are worse.
+
+**K9. Did you use He (Kaiming) initialisation?**
+- **Say:** "Yes, `kernel_initializer='he_normal'`: weights drawn from a normal distribution with standard deviation √(2 / inputs). It keeps the signal's size stable through ReLU layers, which zero half their inputs. All-zero weights would make every neuron identical."
+- **Deeper:** ReLU outputs 0 for about half its inputs, so the variance is doubled at the start to compensate (Kaiming He et al., 2015).
+- **Maths:** Var(w) = 2 / fan_in; for hidden layer 1, fan_in = 5 → std ≈ 0.63.
+- **Evidence:** `src/model.py`.
+- **Follow-up:** "Xavier/Glorot?" → suited to tanh/sigmoid (Var = 1 / fan_avg).
+- **Don't claim:** that you compared initialisers (not tested).
+
+**K10. Which validation did you use?**
+- **Say:** "Stratified 5-fold cross-validation on the 519 training students for every choice: train on 4/5, score on 1/5, five times, average. The 130 test students were used once at the end. Inside training, early stopping uses a 15% validation split."
+- **Deeper:** The fold-to-fold spread of F1 is large (about ±0.15), because each fold has only 16 failing students; that is why seeds were also compared.
+- **Evidence:** `FOLDS` in `src/train.py`; all `cv_*` results.
+- **Follow-up:** "Why stratified?" → each fold keeps 15% failing students.
+- **Don't claim:** nested cross-validation.
+
+**K11. What does the heatmap tell?**
+- **Say:** "Correlations between the number columns on training students. G1 and G2 are strongly linked (0.86) and with G3 (0.83, 0.92); failures are negative with grades (about −0.40); mother's and father's education (0.64) and weekday/weekend alcohol (0.61) are related. The rest is weak."
+- **Deeper:** Pearson correlation measures straight-line relationships only, so mutual information was used for feature selection.
+- **Evidence:** `2_eda/correlation_heatmap.png`.
+- **Follow-up:** "Does correlation mean it causes failing?" → no.
+- **Don't claim:** causation.
+
+**K12. Is there multicollinearity? Which column did you drop?**
+- **Say:** "Some, between G1 and G2 (0.86). The VIF is 4.05 and 4.03, below the usual threshold of 5, and all others are under 2. So I dropped none for that reason. It affects interpreting weights, not prediction, and both help: shuffling G1 still drops test accuracy by 3.5 points. G3 isn't an input because it's the target."
+- **Maths:** VIF = 1 / (1 − R²) of a column regressed on the others.
+- **Evidence:** notebook section 3.5.
+- **Follow-up:** "Why not drop G1?" → it still adds information.
+- **Don't claim:** that there is no correlation.
+
+**K13. How many records are there?**
+- **Say:** "649 students, 33 columns: 32 inputs plus G3. 519 training and 130 test, with 80 and 20 failing students."
+- **Deeper:** The 130 test students include only 20 at-risk ones, so each one moves recall by 5 points.
+- **Evidence:** test "649 students, 32 inputs".
+- **Follow-up:** "Is that enough for a DNN?" → only for a small one, which is why it has 241 parameters.
+- **Don't claim:** that more data wasn't needed.
+
+**K14. How many categorical columns (nominal and ordinal)?**
+- **Say:** "17 nominal text columns: 13 binary (school, sex, address, famsize, Pstatus, schoolsup, famsup, paid, activities, nursery, higher, internet, romantic) and 4 with several values (Mjob, Fjob, reason, guardian), all one-hot encoded. 10 ordinal columns already stored as ordered numbers (Medu, Fedu, traveltime, studytime, famrel, freetime, goout, Dalc, Walc, health), kept as numbers and scaled. 5 truly numeric: age, failures, absences, G1, G2."
+- **Deeper:** One-hot uses `drop="if_binary"`: a yes/no column becomes a single 0/1 column; Mjob (5 values) becomes 5 columns.
+- **Maths:** 17 + 10 + 5 = 32; after one-hot encoding there are 45 columns.
+- **Evidence:** `CATEGORICAL` and `NUMERIC` in `src/data.py`.
+- **Follow-up:** "Why not one-hot the ordinal ones?" → their order is meaningful, and one-hot would throw it away.
+- **Don't claim:** that ordinal columns were one-hot encoded.
+
+**K15. Why did you apply scaling?**
+- **Say:** "The ranges differ: absences 0–32, grades 0–20, ratings 1–5, yes/no 0–1. Unscaled, big-range columns dominate the first gradient steps and training is slow and unstable. StandardScaler: (value − training mean) ÷ training standard deviation, fitted on training students only, so nothing leaks from the test set."
+- **Deeper:** One-hot columns (0/1) are not scaled; only the 15 number columns are.
+- **Maths:** z = (x − μ) / σ; e.g. G1 = 9 → (9 − 11.45) / 2.72 = −0.90.
+- **Evidence:** test "scaler learned from training students only".
+- **Follow-up:** "Why not min-max scaling?" → either works; standardising is the usual choice for networks and less affected by the absences tail.
+- **Don't claim:** that scaling changes tree models (it doesn't matter for them).
