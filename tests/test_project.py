@@ -62,4 +62,10 @@ rebuilt.set_weights([weights[f"w{i}"] for i in range(len(weights.files))])
 refit = make_preprocessor(5).fit(train, train.at_risk)
 check("portable copy (refitted preprocessor + dnn_weights.npz) gives identical predictions",
       np.allclose(predict_at_risk(rebuilt, refit.transform(test[FEATURES])), p, atol=1e-6))
+import json
+from src import figures
+figures.check_numbers(figures.load())  # raises if the figures' model/results disagree with results/results.json
+h, r = json.load(open("results/training_history.json")), json.load(open("results/results.json"))
+check("figures: saved training history matches the app model (56 epochs, best 36)",
+      (len(h["loss"]), int(np.argmin(h["val_loss"])) + 1) == (r["epochs_trained"], r["best_epoch"]))
 print("all checks passed")

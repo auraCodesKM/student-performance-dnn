@@ -12,14 +12,10 @@ os.environ.setdefault("KERAS_BACKEND", "torch")
 import json
 
 import joblib
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import ConfusionMatrixDisplay, accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeClassifier
@@ -29,8 +25,6 @@ from src.model import build_model, predict_at_risk, train_model
 
 FOLDS = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)  # the same 5 folds for every experiment
 START = {"hidden": (16, 8), "dropout": 0.3, "learning_rate": 0.001, "activation": "relu", "optimizer": "adam"}
-FIG = "results/figures"
-GREEN, GREY = "#16a34a", "#a1a1aa"
 
 
 def scores(y_true, y_pred):
@@ -103,7 +97,7 @@ def main():
                          "test": scores(y_test, search.predict(test)), "setting": str(search.best_params_)}
     results["Always predict 'pass'"] = {"cv": None, "test": scores(y_test, np.zeros_like(y_test))}
 
-    # G. Save the model, the results and the graphs
+    # G. Save the model and the results (all figures: python -m src.figures)
     os.makedirs("models", exist_ok=True)
     joblib.dump(prep, "models/preprocessor.joblib")
     dnn.save("models/dnn.keras")
@@ -118,55 +112,9 @@ def main():
               "epochs_trained": len(history.history["loss"]), "best_epoch": int(np.argmin(history.history["val_loss"])) + 1}
     with open("results/results.json", "w") as f:
         json.dump(report, f, indent=2, default=float)
-    draw_graphs(report, history, y_test, dnn_pred)
+    with open("results/training_history.json", "w") as f:  # loss/accuracy per epoch, for the learning-curve figure
+        json.dump({k: [float(x) for x in v] for k, v in history.history.items()}, f, indent=1)
     print("test scores:", {n: round(r["test"]["accuracy"], 3) for n, r in results.items()})
-
-
-def draw_graphs(report, history, y_test, dnn_pred):
-    # 1. Confusion matrix of the DNN on the test students
-    fig, ax = plt.subplots(figsize=(4.2, 4))
-    ConfusionMatrixDisplay.from_predictions(y_test, dnn_pred, display_labels=["Pass", "At risk"], cmap="Greens", colorbar=False, ax=ax)
-    ax.set_title("DNN on the 130 test students"); fig.tight_layout(); fig.savefig(f"{FIG}/confusion.png", dpi=150); plt.close(fig)
-
-    # 2. Learning curve: loss per epoch
-    fig, ax = plt.subplots(figsize=(6, 3.5))
-    ax.plot(history.history["loss"], color=GREY, label="training loss")
-    ax.plot(history.history["val_loss"], color=GREEN, label="validation loss")
-    ax.axvline(report["best_epoch"] - 1, color="black", ls="--", lw=1, label=f"best epoch ({report['best_epoch']}), weights kept")
-    ax.set(xlabel="epoch", ylabel="binary cross-entropy loss", title="How the DNN learned"); ax.legend()
-    fig.tight_layout(); fig.savefig(f"{FIG}/learning_curve.png", dpi=150); plt.close(fig)
-
-    # 3. DNN vs traditional ML on the test students
-    names = list(report["models"])
-    fig, axes = plt.subplots(1, 2, figsize=(11, 3.6), sharey=True)
-    for ax, metric, title in [(axes[0], "accuracy", "Test accuracy"), (axes[1], "f1", "Test F1 (finding at-risk students)")]:
-        values = [report["models"][n]["test"][metric] for n in names]
-        ax.barh(names, values, color=[GREEN if n.startswith("DNN") else GREY for n in names])
-        for y, v in enumerate(values):
-            ax.text(v + 0.01, y, f"{v:.3f}", va="center", fontsize=9)
-        ax.set(xlim=(0, 1.1), title=title)
-    axes[0].invert_yaxis(); fig.tight_layout(); fig.savefig(f"{FIG}/comparison.png", dpi=150); plt.close(fig)
-
-    # 4. Why these choices: number of features, activation, optimizer (cross-validation F1)
-    exp = report["experiments"]
-    fig, axes = plt.subplots(1, 3, figsize=(12, 3.3))
-    for ax, key, title, chosen in [(axes[0], "features", "Number of features kept", str(report["k"])),
-                                   (axes[1], "activation", "Activation function", report["settings"]["activation"]),
-                                   (axes[2], "optimizer", "Optimizer", report["settings"]["optimizer"])]:
-        names = list(exp[key]); values = [exp[key][n]["f1"] for n in names]
-        ax.bar(names, values, color=[GREEN if n == chosen else GREY for n in names])
-        for x, v in enumerate(values):
-            ax.text(x, v + 0.01, f"{v:.3f}", ha="center", fontsize=9)
-        ax.set(ylim=(0, 1), title=title, ylabel="cross-validation F1")
-    fig.suptitle("Why these choices (green = chosen, best cross-validation F1)"); fig.tight_layout()
-    fig.savefig(f"{FIG}/choices.png", dpi=150); plt.close(fig)
-
-    # 5. Information score of every column (top 20); green = kept
-    info = sorted(report["info_scores"].items(), key=lambda kv: kv[1])[-20:]
-    fig, ax = plt.subplots(figsize=(6, 5.5))
-    ax.barh([c for c, _ in info], [v for _, v in info], color=[GREEN if c in report["kept_columns"] else GREY for c, _ in info])
-    ax.set(xlabel="information score (mutual information with pass / at risk)", title="Which columns tell us most (green = kept)")
-    fig.tight_layout(); fig.savefig(f"{FIG}/feature_scores.png", dpi=150); plt.close(fig)
 
 
 if __name__ == "__main__":

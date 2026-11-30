@@ -2,7 +2,7 @@
 
 Run:  python -m src.experiments            (about 10 minutes on a laptop)
       python -m src.experiments subjects   (Portuguese vs Maths with the same pipeline, about 3 minutes)
-Writes results/experiments_extra.json and results/figures/extra_*.png.
+Writes results/experiments_extra.json (figures: python -m src.figures).
 
 Protocol (identical to src/train.py): the same 519 training students and the same 5 stratified folds (FOLDS, seed 42)
 for every comparison; preprocessing is re-fitted inside every fold. The 130 test students are used only in the
@@ -17,10 +17,6 @@ import time
 
 import joblib
 import keras
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy.stats import binomtest, chi2
@@ -37,8 +33,6 @@ from src.data import CATEGORICAL, FEATURES, NUMERIC, SEED, load_data, make_prepr
 from src.model import build_model, predict_at_risk, train_model
 from src.train import FOLDS
 
-FIG = "results/figures"
-GREEN, GREY = "#16a34a", "#a1a1aa"
 NO_GRADES = [c for c in NUMERIC if c not in ("G1", "G2")]
 # The same 13 columns the dataset authors' R script uses to find students who appear in both subject files.
 ID_COLUMNS = ["school", "sex", "age", "address", "famsize", "Pstatus", "Medu", "Fedu", "Mjob", "Fjob", "reason",
@@ -235,7 +229,6 @@ def main():
     out["minutes"] = (time.time() - start) / 60
     with open("results/experiments_extra.json", "w") as f:
         json.dump(out, f, indent=2, default=float)
-    draw(out)
     print(f"done in {out['minutes']:.1f} min")
 
 
@@ -285,34 +278,6 @@ def compare_subjects_models():
     with open("results/subject_comparison.json", "w") as f:
         json.dump(out, f, indent=2, default=float)
     return out
-
-
-def draw(out):
-    # Panels of cross-validation F1 (mean ± std over folds) for each experiment; green = the app's choice
-    panels = [("dropout", "Dropout rate", "0.4"), ("hidden", "Hidden layers", "16-8"), ("optimizer", "Optimizer", "adam"),
-              ("activation", "Activation", "relu"), ("features", "Inputs kept", "5"), ("seeds", "Random seed (same settings)", "42")]
-    fig, axes = plt.subplots(2, 3, figsize=(14, 7))
-    for ax, (key, title, chosen) in zip(axes.flat, panels):
-        names = list(out[key]); m = [out[key][n]["mean"]["f1"] for n in names]; s = [out[key][n]["std"]["f1"] for n in names]
-        ax.bar(names, m, yerr=s, capsize=3, color=[GREEN if n == chosen else GREY for n in names])
-        for x, v in enumerate(m):
-            ax.text(x, 0.05, f"{v:.3f}", ha="center", fontsize=8, color="white")
-        ax.set(ylim=(0, 1), title=title, ylabel="CV F1 (mean ± std)"); ax.tick_params(axis="x", rotation=30)
-    fig.suptitle("NEW experiments: cross-validation F1 on the training students (error bar = spread over the 5 folds)")
-    fig.tight_layout(); fig.savefig(f"{FIG}/extra_experiments.png", dpi=150); plt.close(fig)
-
-    ng = out["no_grades"]; names = list(ng)
-    fig, ax = plt.subplots(figsize=(8, 3.6))
-    ax.barh(names, [ng[n]["mean"]["f1"] for n in names], color=GREY)
-    ax.axvline(out["seeds"]["42"]["mean"]["f1"], color=GREEN, ls="--", label="DNN with the grades (app)")
-    ax.set(xlim=(0, 1), xlabel="CV F1", title="Without G1 and G2"); ax.legend(); ax.invert_yaxis()
-    fig.tight_layout(); fig.savefig(f"{FIG}/extra_no_grades.png", dpi=150); plt.close(fig)
-
-    imp = out["permutation_importance"]
-    fig, ax = plt.subplots(figsize=(6, 3.2))
-    ax.barh(list(imp), [imp[f]["accuracy_drop"] for f in imp], color=GREEN)
-    ax.set(xlabel="drop in test accuracy when this input is shuffled", title="What the app model relies on"); ax.invert_yaxis()
-    fig.tight_layout(); fig.savefig(f"{FIG}/extra_importance.png", dpi=150); plt.close(fig)
 
 
 if __name__ == "__main__":
